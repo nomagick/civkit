@@ -203,9 +203,12 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
                         const baseURL = new URL(ctx.URL.toString());
                         baseURL.pathname = baseURL.pathname.replace(this.openapiJsonPath, '').replace(/\/+$/g, '');
                         baseURL.search = '';
-                        ctx.body = this.openAPIManager.createOpenAPIObject(baseURL.toString(), {
-                            info: this.getOpenAPIInfo()
-                        }, (this.constructor as typeof AbstractRPCRegistry).envelope, { style: 'http', ...ctx.request.query });
+                        ctx.body = this.openAPIManager.createOpenAPIObject(
+                            baseURL.toString(),
+                            this.mergeToOpenAPI(),
+                            (this.constructor as typeof AbstractRPCRegistry).envelope,
+                            { style: 'http', ...ctx.request.query }
+                        );
                     }
                 ])
             }
@@ -219,6 +222,12 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
             'x-logo': {
                 url: `/favicon.ico`,
             }
+        };
+    }
+
+    protected mergeToOpenAPI(): object {
+        return {
+            info: this.getOpenAPIInfo()
         };
     }
 
@@ -915,7 +924,7 @@ export abstract class KoaServer extends AsyncService {
   </head>
   <body>
     <div id="redoc-container"></div>
-    <script src="https://cdn.jsdelivr.net/npm/redoc@latest/bundles/redoc.standalone.js"> </script>
+    <script src="https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js"> </script>
     <script>
       document.addEventListener('DOMContentLoaded', function() {
             Redoc.init('${openapiUrl}?${ctx.querystring}',
