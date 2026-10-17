@@ -7,6 +7,7 @@ import { AsyncService } from './async-service';
 import { Defer, Deferred } from './defer';
 import { carefulAssign, isPrimitiveLike, marshalErrorLike, strongerAssign } from '../utils/lang';
 import { deepCloneAndExpose } from '../utils/vectorize';
+import { AsyncResource } from 'node:async_hooks';
 type Constructor<T = any> = abstract new (...args: any) => T;
 
 export const SYM_PSEUDO_TRANSFERABLE = Symbol('PseudoTransferable');
@@ -243,6 +244,14 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
                             }
                             deferred.reject(new Error('Unexpected response'));
                         });
+                        Object.defineProperty(deferred.promise, Symbol.asyncIterator, {
+                            value: async function* () {
+                                const r = await deferred.promise;
+                                yield* r;
+                            },
+                            writable: false,
+                            configurable: false,
+                        });
 
                         return deferred.promise;
                     };
@@ -426,7 +435,10 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
                         [Symbol.dispose]: function () {
                             callPort1.close();
                             self.portFinalizationRegistry.unregister(this);
-                        }
+                        },
+                        [Symbol.asyncIterator]: function () {
+                            return this;
+                        },
                     };
                     this.portFinalizationRegistry.register(it, callPort1, it);
                     callPort1.on('message', (event) => {
@@ -556,131 +568,139 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
     }
 
     handleRemoteAction(refPort: MessagePortLike, val: any) {
-        refPort.on('message', (event: PseudoTransferRequest) => {
-            const resPort = event.port;
-            if (!resPort) {
-                return;
-            }
-            this.openPorts.add(resPort);
-            resPort.once('close', () => {
-                this.openPorts.delete(resPort);
-            });
-
-            switch (event.type) {
-                case 'remoteFunctionCall': {
-                    try {
-                        const result = val.apply(event.thisArg, event.args);
-                        this.transferOverTheWire(resPort, {
-                            kind: 'return',
-                            data: result,
-                        });
-                    } catch (err) {
-                        this.transferOverTheWire(resPort, {
-                            kind: 'throw',
-                            data: err,
-                        });
+        refPort.on('message',
+            AsyncResource.bind(
+                (event: PseudoTransferRequest) => {
+                    const resPort = event.port;
+                    if (!resPort) {
+                        return;
                     }
+                    this.openPorts.add(resPort);
+                    resPort.once('close', () => {
+                        this.openPorts.delete(resPort);
+                    });
 
-                    break;
-                }
-                case 'remoteMethodCall': {
-                    try {
-                        const result = Reflect.get(val, event.method!).apply(val, event.args);
-                        this.transferOverTheWire(resPort, {
-                            kind: 'return',
-                            data: result,
-                        });
-                    } catch (err) {
-                        this.transferOverTheWire(resPort, {
-                            kind: 'throw',
-                            data: err,
-                        });
-                    }
-
-                    break;
-                }
-                case 'remotePromiseThen': {
-                    try {
-
-                        val.then(
-                            (data: any) => {
+                    switch (event.type) {
+                        case 'remoteFunctionCall': {
+                            try {
+                                const result = val.apply(event.thisArg, event.args);
                                 this.transferOverTheWire(resPort, {
-                                    kind: 'resolved',
-                                    data,
+                                    kind: 'return',
+                                    data: result,
                                 });
-                            },
-                            (err: any) => {
+                            } catch (err) {
                                 this.transferOverTheWire(resPort, {
-                                    kind: 'rejected',
+                                    kind: 'throw',
                                     data: err,
                                 });
                             }
-                        );
-                    } catch (err) {
-                        this.transferOverTheWire(resPort, {
-                            kind: 'throw',
-                            data: err,
-                        });
-                    }
-                    break;
-                }
-                case 'remoteEventEmitter': {
-                    const originalEmit = val.emit;
-                    val.emit = (function (this: unknown, name: string, ...args: any[]) {
-                        resPort.postMessage({
-                            kind: 'event',
-                            name,
-                            data: args,
-                        });
-                        return originalEmit.call(this, name, ...args);
-                    }).bind(val);
 
-                    break;
-                }
-                case 'remoteAsyncIterator': {
-                    const it = val[Symbol.asyncIterator]();
-                    resPort.on('message', async (event: PseudoTransferEvent) => {
-                        try {
-                            switch (event.kind) {
-                                case 'next': {
-                                    this.transferOverTheWire(resPort, {
-                                        kind: 'next',
-                                        data: await it.next(event.data),
-                                        serial: event.serial,
-                                    });
-                                    break;
-                                }
-                                case 'return': {
-                                    this.transferOverTheWire(resPort, {
-                                        kind: 'return',
-                                        data: await it.return(event.data),
-                                        serial: event.serial,
-                                    });
-                                    break;
-                                }
-                                case 'throw': {
-                                    this.transferOverTheWire(resPort, {
-                                        kind: 'throw',
-                                        data: await it.throw(event.data),
-                                        serial: event.serial,
-                                    });
-                                    break;
-                                }
-                            }
-                        } catch (err) {
-                            this.transferOverTheWire(resPort, {
-                                kind: 'throw',
-                                data: err,
-                                serial: event.serial,
-                            });
+                            break;
                         }
-                    });
+                        case 'remoteMethodCall': {
+                            try {
+                                const result = Reflect.get(val, event.method!).apply(val, event.args);
+                                this.transferOverTheWire(resPort, {
+                                    kind: 'return',
+                                    data: result,
+                                });
+                            } catch (err) {
+                                this.transferOverTheWire(resPort, {
+                                    kind: 'throw',
+                                    data: err,
+                                });
+                            }
 
-                    break;
-                }
+                            break;
+                        }
+                        case 'remotePromiseThen': {
+                            try {
 
-            }
-        });
+                                val.then(
+                                    (data: any) => {
+                                        this.transferOverTheWire(resPort, {
+                                            kind: 'resolved',
+                                            data,
+                                        });
+                                    },
+                                    (err: any) => {
+                                        this.transferOverTheWire(resPort, {
+                                            kind: 'rejected',
+                                            data: err,
+                                        });
+                                    }
+                                );
+                            } catch (err) {
+                                this.transferOverTheWire(resPort, {
+                                    kind: 'throw',
+                                    data: err,
+                                });
+                            }
+                            break;
+                        }
+                        case 'remoteEventEmitter': {
+                            const originalEmit = val.emit;
+                            val.emit = (function (this: unknown, name: string, ...args: any[]) {
+                                resPort.postMessage({
+                                    kind: 'event',
+                                    name,
+                                    data: args,
+                                });
+                                return originalEmit.call(this, name, ...args);
+                            }).bind(val);
+
+                            break;
+                        }
+                        case 'remoteAsyncIterator': {
+                            const it = val[Symbol.asyncIterator]();
+                            resPort.on('message',
+                                AsyncResource.bind(
+                                    async (event: PseudoTransferEvent) => {
+                                        try {
+                                            switch (event.kind) {
+                                                case 'next': {
+                                                    this.transferOverTheWire(resPort, {
+                                                        kind: 'next',
+                                                        data: await it.next(event.data),
+                                                        serial: event.serial,
+                                                    });
+                                                    break;
+                                                }
+                                                case 'return': {
+                                                    this.transferOverTheWire(resPort, {
+                                                        kind: 'return',
+                                                        data: await it.return(event.data),
+                                                        serial: event.serial,
+                                                    });
+                                                    break;
+                                                }
+                                                case 'throw': {
+                                                    this.transferOverTheWire(resPort, {
+                                                        kind: 'throw',
+                                                        data: await it.throw(event.data),
+                                                        serial: event.serial,
+                                                    });
+                                                    break;
+                                                }
+                                            }
+                                        } catch (err) {
+                                            this.transferOverTheWire(resPort, {
+                                                kind: 'throw',
+                                                data: err,
+                                                serial: event.serial,
+                                            });
+                                        }
+                                    }, undefined, this
+                                )
+                            );
+
+                            break;
+                        }
+
+                    }
+                }, undefined, this
+            )
+        );
         this.openPorts.add(refPort);
         refPort.once('close', () => {
             this.openPorts.delete(refPort);
@@ -798,19 +818,23 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
         event.data = data;
         event.dataProfiles = profiles;
 
-        port.on('message', (trackEvent: PseudoTransferRequest) => {
-            if (trackEvent.type !== 'remoteObjectReference') {
-                return;
-            }
+        port.on('message',
+            AsyncResource.bind(
+                (trackEvent: PseudoTransferRequest) => {
+                    if (trackEvent.type !== 'remoteObjectReference') {
+                        return;
+                    }
 
-            const obj = oidObjMap.get(trackEvent.oid);
-            const port = trackEvent.port;
-            if (!(obj && port)) {
-                return;
-            }
+                    const obj = oidObjMap.get(trackEvent.oid);
+                    const port = trackEvent.port;
+                    if (!(obj && port)) {
+                        return;
+                    }
 
-            this.handleRemoteAction(port, obj);
-        });
+                    this.handleRemoteAction(port, obj);
+                }, undefined, this
+            )
+        );
 
         try {
             port.postMessage(event, transferList);

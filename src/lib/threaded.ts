@@ -372,7 +372,25 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
         return ctx;
     }
 
-    override async exec(name: string, input: object, env?: any, signal?: AbortSignal, lateMangleMsg?: any) {
+    override exec(name: string, input: object, env?: any, signal?: AbortSignal, lateMangleMsg?: any): Promise<any> {
+        if (!this.asyncContext.available()) {
+            this.asyncContext.setup();
+        }
+        const promise = this._exec(name, input, env, signal, lateMangleMsg);
+
+        Object.defineProperty(promise, Symbol.asyncIterator, {
+            value: async function* () {
+                const r = await promise;
+                yield* r;
+            },
+            writable: false,
+            configurable: false,
+        });
+
+        return promise;
+    }
+
+    private async _exec(name: string, input: object, env?: any, signal?: AbortSignal, lateMangleMsg?: any) {
         await this.serviceReady();
         if (this.runInThread === RUN_IN_THREAD.CHILD_THREAD) {
             const worker = this.getWorker();
@@ -468,15 +486,17 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
                 const m = this.pseudoTransfer.mangleTransferred(lateMangleMsg.port, lateMangleMsg.data, lateMangleMsg.dataProfiles);
 
                 if (m.env?.asyncContext) {
-                    this.asyncContext.setup();
-                    Object.assign(this.asyncContext.ctx, m.env.asyncContext);
+                    if (this.asyncContext.available()) {
+                        Object.assign(this.asyncContext.ctx, m.env.asyncContext);
+                    }
                 }
                 return super.exec(name, m.input, m.env, signal);
             }
 
             if (env?.asyncContext) {
-                this.asyncContext.setup();
-                Object.assign(this.asyncContext.ctx, env.asyncContext);
+                if (this.asyncContext.available()) {
+                    Object.assign(this.asyncContext.ctx, env.asyncContext);
+                }
             }
 
             return super.exec(name, input, env, signal);
@@ -517,7 +537,7 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
             require(f);
         }
 
-        this.once('ready', ()=> {
+        this.once('ready', () => {
             this.notifyOngoingTasks();
             setInterval(() => this.notifyOngoingTasks(), 1000).unref();
         });
@@ -525,27 +545,30 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
         parentPort!.on('message', async (msg) => {
             if (msg?.channel === this.constructor.name && msg.event === 'exec') {
                 await this.serviceReady();
-                // const m = this.pseudoTransfer.mangleTransferred(msg.port, msg.data, msg.dataProfiles);
-                // Delay parameter mangling due to potential change of pseudoTransfer, in the init phase of method dependencies
-                try {
-                    const m = msg.data;
-                    const abortController = new AbortController();
-                    msg.port.on('message', (msg: any) => {
-                        if (typeof msg === 'object' && msg.event === 'abort') {
-                            abortController.abort(msg.reason);
-                        }
-                    });
-                    const r = await this.exec(m.name, m.input, m.env, abortController.signal, msg);
-                    this.pseudoTransfer.transferOverTheWire(msg.port, {
-                        kind: 'return',
-                        data: r,
-                    });
-                } catch (err: any) {
-                    this.pseudoTransfer.transferOverTheWire(msg.port, {
-                        kind: 'throw',
-                        data: err,
-                    });
-                }
+                this.asyncContext.setup();
+                this.asyncContext.bridge(this.asyncContext.ctx, async () => {
+                    // const m = this.pseudoTransfer.mangleTransferred(msg.port, msg.data, msg.dataProfiles);
+                    // Delay parameter mangling due to potential change of pseudoTransfer, in the init phase of method dependencies
+                    try {
+                        const m = msg.data;
+                        const abortController = new AbortController();
+                        msg.port.on('message', (msg: any) => {
+                            if (typeof msg === 'object' && msg.event === 'abort') {
+                                abortController.abort(msg.reason);
+                            }
+                        });
+                        const r = await this.exec(m.name, m.input, m.env, abortController.signal, msg);
+                        this.pseudoTransfer.transferOverTheWire(msg.port, {
+                            kind: 'return',
+                            data: r,
+                        });
+                    } catch (err: any) {
+                        this.pseudoTransfer.transferOverTheWire(msg.port, {
+                            kind: 'throw',
+                            data: err,
+                        });
+                    }
+                });
             }
         });
         parentPort!.once('error', (err) => {
