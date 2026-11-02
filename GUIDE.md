@@ -149,7 +149,7 @@ Coercion is real coercion, not just validation: `Number('42')`, boolean-ish stri
 Combine(A, B)               // intersection/merge
 Partial(A); Required(A); Pick(A, 'a', 'b'); Omit(A, 'secret')
 Literal({ q: String, n: Number })            // anonymous DTO from a shape
-ArrayOf(String, Thing); DictOf(Thing); OneOf(A, B, String)
+ArrayOf(String, Thing); DictOf(Thing); AnyOf(A, B, String)
 ```
 
 Zod bridge (`civkit/coercible-zod`): `CastZod(zodSchema)` wraps a schema as a Coercible class; `toZod(CoercibleClass, z)` goes the other way.

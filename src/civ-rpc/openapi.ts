@@ -555,7 +555,7 @@ export class OpenAPIManager {
                 break;
             } else if (isZodType(input)) {
                 if (typeof input.openai === 'function') {
-                    final = input.openai({ unionOneOf: true });
+                    final = input.openai({ unionPreferredType: 'anyOf' });
                 }
             } else if (input?.prototype instanceof Readable) {
                 final = {
@@ -637,7 +637,7 @@ export class OpenAPIManager {
             }
 
             return {
-                oneOf: schemas
+                anyOf: schemas
             };
         }
 
@@ -1261,7 +1261,7 @@ export class OpenAPIManager {
             } else {
                 propMap[contentType] = {
                     schema: {
-                        oneOf: _.uniqBy(v.map((x) => {
+                        anyOf: _.uniqBy(v.map((x) => {
                             this.mergeHeadersObject(headers, x[1]);
 
                             return x[0];
@@ -1294,7 +1294,7 @@ export class OpenAPIManager {
                 headersMap[header] = {
                     description: `Response header "**${header}**" from multiple types`,
                     schema: {
-                        oneOf: v.map(([headerVal, headerDesc]) => {
+                        anyOf: v.map(([headerVal, headerDesc]) => {
                             return {
                                 type: 'string',
                                 description: headerDesc,

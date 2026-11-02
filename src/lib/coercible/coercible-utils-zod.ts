@@ -472,6 +472,7 @@ export {
     Literal,
     ArrayOf,
     DictOf,
+    AnyOf,
     OneOf,
     describeType,
     JSONPrimitive,

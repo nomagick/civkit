@@ -390,7 +390,7 @@ export function DictOf<T extends (Constructor<any> | object)[]>(...classes: T): 
     return DictClass as any;
 }
 
-export function OneOf<T extends Constructor<any>[]>(...classes: T): Constructor<
+export function AnyOf<T extends Constructor<any>[]>(...classes: T): Constructor<
     typeof classes[number] extends Constructor<infer P> ? P : typeof classes[number]
 > & (typeof Coercible) {
     if (!classes.length) {
@@ -403,20 +403,22 @@ export function OneOf<T extends Constructor<any>[]>(...classes: T): Constructor<
     const patchedClasses = __patchTypesEnumToSet(classes);
 
     @Also({ type: classes })
-    class OneOfClass extends Coercible {
+    class AnyOfClass extends Coercible {
         @AutoConstructor
         static override from(input: any) {
             return castToType(patchedClasses, input);
         }
     }
 
-    Object.defineProperty(OneOfClass, 'name', {
+    Object.defineProperty(AnyOfClass, 'name', {
         value: `${patchedClasses.map(describeType).join('|')}`,
         writable: false,
     });
 
-    return OneOfClass as any;
+    return AnyOfClass as any;
 }
+
+export const OneOf = AnyOf;
 
 const TYPE_NAME_MAP = new WeakMap<any, string>();
 const TYPE_NAME_SET = new Set<string>();
