@@ -1006,26 +1006,31 @@ export class OpenAPIManager {
             return x;
         });
 
+        let contentTypeSchemaObject: any = {};
+        if (openAPISchemas.length) {
+            contentTypeSchemaObject = { schema: { allOf: openAPISchemas } };
+        }
+
         if (requestBodyContentType) {
             if (Array.isArray(requestBodyContentType)) {
                 return {
                     content: requestBodyContentType.reduce((acc, x) => {
-                        acc[x] = { schema: { allOf: openAPISchemas } };
+                        acc[x] = contentTypeSchemaObject;
                     }, {})
                 };
             }
 
             return {
                 content: {
-                    [requestBodyContentType]: { schema: { allOf: openAPISchemas } }
+                    [requestBodyContentType]: contentTypeSchemaObject
                 }
             };
         }
 
         return {
             content: {
-                'application/json': { schema: { allOf: openAPISchemas } },
-                'multipart/form-data': { schema: { allOf: openAPISchemas } },
+                'application/json': contentTypeSchemaObject,
+                'multipart/form-data': contentTypeSchemaObject,
                 'application/x-www-form-urlencoded': {
                     schema: {
                         type: 'object',
