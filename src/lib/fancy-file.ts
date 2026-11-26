@@ -261,12 +261,15 @@ export class FancyFile {
             return this._fromBuffer(Buffer.from(a), b);
         } else if (typeof a.pipe === 'function') {
             return this._fromStream(a, b, c);
-        } else if (a.fileStream) {
-            return this._fromStream(a.fileStream, b, a);
-        } else if (a.filePath) {
-            return this._fromLocalFile(a.filePath, a);
-        } else if (a.fileBuffer) {
-            return this._fromBuffer(a.fileBuffer, b, a);
+        } else if (a.__proto__ !== Object.prototype) {
+            // This is a security measure to fence off uploaded {filePath: '/proc/..'}.
+            if (a.fileStream) {
+                return this._fromStream(a.fileStream, b, a);
+            } else if (a.filePath) {
+                return this._fromLocalFile(a.filePath, a);
+            } else if (a.fileBuffer) {
+                return this._fromBuffer(a.fileBuffer, b, a);
+            }
         }
 
         throw new Error('Unrecognized Input. No Idea What To Do.');

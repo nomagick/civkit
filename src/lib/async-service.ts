@@ -46,8 +46,8 @@ export abstract class AsyncService extends EventEmitter {
             this.__status = 'ready';
         });
 
-        if (this.constructor.prototype.hasOwnProperty('init') && !initFuncPatchTrack.has(this.constructor.prototype)) {
-            const origFunc: Function = this.init;
+        if (this.constructor.prototype.init && !initFuncPatchTrack.has(this.constructor.prototype)) {
+            const origFunc: Function = this.constructor.prototype.init;
             // eslint-disable-next-line no-inner-declarations
             function patchedInit(this: AsyncService) {
                 if (this.__status !== 'ready') {
