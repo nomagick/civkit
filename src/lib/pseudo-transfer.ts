@@ -171,13 +171,16 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
             }
         ]);
         for (const [path, val, mode, traits, imitateMethods] of deepVectorizeForTransfer(input, undefined, undefined, topTraits)) {
+            if (traits === null) {
+                continue;
+            }
             profiles.push([
                 val,
                 {
                     path,
                     mode,
                     constructorName: val?.constructor?.name,
-                    traits: traits === null ? [] : traits,
+                    traits,
                     oMethods: imitateMethods,
                 }
             ]);
@@ -780,8 +783,7 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
         const transferList = [];
         const profiles = [];
         for (const [v, p] of r) {
-            const equv = this.customDeepClone(v);
-            _.set(o, ['data', ...(p.path || [])], equv);
+            const equv = _.get(o, ['data', ...(p.path || [])]);
 
             if (p.oid) {
                 oidObjMap.set(p.oid, v);
@@ -902,15 +904,15 @@ export function* deepVectorizeForTransfer(
             val = null;
         }
 
-        const valTransferSettings: PseudoTransferableOptions | undefined = val?.[SYM_PSEUDO_TRANSFERABLE]?.();
-        const valTraits = valTransferSettings?.imitateSpecialTraits || detectSpecialTraits(val);
-
         if (refStack.has(val) || val?.[SYM_REMOTE_OBJECT]) {
-            // Circular
+            // Circular / Duplicates
             yield [stack.concat(name), val, getConfigMode(descriptor as PropertyDescriptor), null, undefined];
 
             continue;
         }
+
+        const valTransferSettings: PseudoTransferableOptions | undefined = val?.[SYM_PSEUDO_TRANSFERABLE]?.();
+        const valTraits = valTransferSettings?.imitateSpecialTraits || detectSpecialTraits(val);
 
         if (isPrimitiveLike(val) && typeof val !== 'function' && !descriptor.enumerable) {
             yield [stack.concat(name), val, getConfigMode(descriptor as PropertyDescriptor), valTraits, valTransferSettings?.imitateMethods];
