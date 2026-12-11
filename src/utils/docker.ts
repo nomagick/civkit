@@ -49,7 +49,7 @@ export enum DOCKER_SUPPORTED_PLATFORMS {
 }
 
 export function getNativeDockerPlatform(): DOCKER_SUPPORTED_PLATFORMS {
-    const arch = process.arch;
+    const arch: string = process.arch;
 
     switch (arch) {
         case 'x64': {

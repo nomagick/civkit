@@ -1,6 +1,6 @@
 import pino from 'pino';
 import { Writable } from 'stream';
-import { AbstractLogger } from './logger';
+import { AbstractLogger } from '@civkit/core/logger';
 
 class PinoTargetStream extends Writable {
     constructor(protected pino: pino.Logger) {

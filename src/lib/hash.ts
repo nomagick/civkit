@@ -1,13 +1,12 @@
-import { createHash, createHmac, BinaryToTextEncoding } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import { Readable as ReadableStream } from 'stream';
-
-import { HasherOptions, hasher as nodeObjHasher } from 'node-object-hash';
+import { objectHash } from './object-hash';
 
 export class HashManager<T extends string | Buffer = string> {
     protected algorithm: string = 'sha256';
-    protected outputFormat: BinaryToTextEncoding | 'buffer' = 'hex';
+    protected outputFormat: BufferEncoding | 'buffer' = 'hex';
 
-    constructor(algorithm?: string, outputFormat?: BinaryToTextEncoding | 'buffer') {
+    constructor(algorithm?: string, outputFormat?: BufferEncoding | 'buffer') {
         if (algorithm) {
             this.algorithm = algorithm;
         }
@@ -45,11 +44,11 @@ export class HashManager<T extends string | Buffer = string> {
 
 export class HMacManager<T extends string | Buffer = string> {
     protected algorithm: string = 'sha256';
-    protected outputFormat: BinaryToTextEncoding | 'buffer' = 'hex';
+    protected outputFormat: BufferEncoding | 'buffer' = 'hex';
 
     key: string;
 
-    constructor(key: string, algorithm?: string, outputFormat?: BinaryToTextEncoding | 'buffer') {
+    constructor(key: string, algorithm?: string, outputFormat?: BufferEncoding | 'buffer') {
         this.key = key;
 
         if (algorithm) {
@@ -71,7 +70,7 @@ export class HMacManager<T extends string | Buffer = string> {
     }
 
     signStream(target: ReadableStream): Promise<Buffer | string>;
-    signStream(target: ReadableStream, outputFormat: BinaryToTextEncoding): Promise<string>;
+    signStream(target: ReadableStream, outputFormat: BufferEncoding): Promise<string>;
     signStream(target: ReadableStream, outputFormat: undefined | 'buffer'): Promise<Buffer>;
     signStream<P extends string | Buffer = T>(target: ReadableStream, outputFormat = this.outputFormat): Promise<P> {
         const hashObj = createHmac(this.algorithm, this.key);
@@ -97,7 +96,7 @@ export class SaltedHashManager<T extends string | Buffer = Buffer> extends HashM
     protected seedHash: Buffer;
     protected seed: string;
 
-    constructor(seed: string, algorithm: string = 'sha256', outputFormat: BinaryToTextEncoding | 'buffer' = 'hex') {
+    constructor(seed: string, algorithm: string = 'sha256', outputFormat: BufferEncoding | 'buffer' = 'hex') {
         super(algorithm, outputFormat);
         this.seed = seed;
         this.seedHash = super.hash(seed, 'buffer');
@@ -138,11 +137,14 @@ export class SaltedHashManager<T extends string | Buffer = Buffer> extends HashM
     }
 }
 
-const objHasher = nodeObjHasher({
-    alg: 'md5',
-    enc: 'base64',
-});
+export interface ObjHashOptions {
+    alg?: string;
+    enc?: 'hex' | 'binary' | 'base64' | 'base64url' | 'buffer';
+}
 
-export function objHashMd5B64Of(obj: any, options?: HasherOptions) {
-    return objHasher.hash(obj, { enc: 'base64', alg: 'md5', ...options });
+export function objHashMd5B64Of(obj: any, options?: ObjHashOptions) {
+    const enc = options?.enc || 'base64';
+    const hash = objectHash(obj, { algorithm: options?.alg || 'md5', encoding: enc === 'base64url' ? 'base64' : enc });
+
+    return enc === 'base64url' ? hash.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : hash;
 }

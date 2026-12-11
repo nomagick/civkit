@@ -1,6 +1,7 @@
 import * as minio from 'minio';
 import _ from 'lodash';
-import { AbstractTempFileManger, AsyncService, FancyFile, LoggerInterface } from '../lib';
+import { AbstractTempFileManger, FancyFile } from '@civkit/fs';
+import { AsyncService, LoggerInterface } from '@civkit/core';
 import { pathToFileURL } from 'url';
 
 

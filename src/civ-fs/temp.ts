@@ -3,8 +3,8 @@ import path from 'path';
 import { tmpdir } from 'os';
 import { Readable } from 'stream';
 import { FancyFile } from './fancy-file';
-import { AsyncService } from './async-service';
-import { PromiseThrottle } from './throttle';
+import { AsyncService } from '@civkit/core/async-service';
+import { PromiseThrottle } from '@civkit/core/throttle';
 import { randomUUID } from 'crypto';
 import { pathToFileURL } from 'url';
 

@@ -1,4 +1,4 @@
-import { Also, Coercible } from '../lib/coercible';
+import { Also, Coercible } from '@civkit/core/coercible';
 
 @Also({
     desc: 'Magic dto that catches all input parameters which were not specifically read. Could be anything.',

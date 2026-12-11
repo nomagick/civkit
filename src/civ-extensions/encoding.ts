@@ -1,5 +1,4 @@
 import jschardet from 'jschardet';
-import iconv from 'iconv-lite';
 
 export function detectEncoding(buf: Buffer) {
 
@@ -15,11 +14,14 @@ export function detectEncoding(buf: Buffer) {
 
 export function decode(buf: Buffer, encoding?: string): string {
     if (encoding && (typeof encoding === 'string')) {
-        if (!iconv.encodingExists(encoding)) {
+        let decoder: TextDecoder;
+        try {
+            decoder = new TextDecoder(encoding);
+        } catch (err) {
             throw new Error(`Unsupported encoding: ${encoding}`);
         }
 
-        return iconv.decode(buf, encoding);
+        return decoder.decode(buf);
     }
 
     return decode(buf, detectEncoding(buf) || 'utf-8');

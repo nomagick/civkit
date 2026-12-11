@@ -8,8 +8,8 @@ import { promisify } from 'util';
 import fsp from 'fs/promises';
 import fs from 'fs';
 import { randomBytes as originalRandomBytes } from 'crypto';
-import { AsyncService } from './async-service';
-import { ensureDir } from '../utils/file-system';
+import { AsyncService } from '@civkit/core/async-service';
+import { ensureDir } from '@civkit/core/file-system';
 import { pathToFileURL } from 'url';
 
 const randomBytes = promisify(originalRandomBytes);

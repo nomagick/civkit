@@ -2,16 +2,18 @@ import { Readable } from 'stream';
 import fs, { promises as fsp } from 'fs';
 import { basename } from 'path';
 
-import { Defer, Deferred } from './defer';
-import { HashManager } from './hash';
+import { Defer, Deferred } from '@civkit/core/defer';
+import { HashManager } from '@civkit/core/hash';
 import { mimeOf, MIMEVec, parseContentType, restoreContentType } from './mime';
-import { Also, AutoConstructor } from './coercible';
+import { Also, AutoConstructor } from '@civkit/core/coercible';
 import {
-    TransferProtocolMetadata, RPC_TRANSFER_PROTOCOL_META_SYMBOL,
+    TransferProtocolMetadata,
+    RPC_TRANSFER_PROTOCOL_META_SYMBOL,
     transferProtocolMetaDecorated,
-    TPM
-} from '../civ-rpc/meta';
-import { RPC_MARSHAL } from '../civ-rpc/meta';
+    TPM,
+    RPC_MARSHAL
+} from '@civkit/rpc';
+
 import { URL, fileURLToPath } from 'url';
 import { ReadableStream } from 'stream/web';
 import { isTypedArray } from 'lodash';
@@ -457,3 +459,10 @@ export class FancyFile {
         return this.resolve();
     }
 }
+
+export type UploadedFile = FancyFile & {
+    field?: string;
+    claimedName?: string;
+    claimedContentType?: MIMEVec | null;
+    claimedMime?: string;
+};

@@ -82,7 +82,10 @@ export function detectSpecialTraits(input: any) {
     return [];
 }
 
-export interface MessagePortLike extends EventEmitter {
+export interface MessagePortLike {
+    on(eventName: string | symbol, listener: (...args: any[]) => void): unknown;
+    once(eventName: string | symbol, listener: (...args: any[]) => void): unknown;
+    off(eventName: string | symbol, listener: (...args: any[]) => void): unknown;
     postMessage(message: any, transfer?: any[]): void;
 }
 

@@ -1,6 +1,6 @@
 import crypto, { createPrivateKey, KeyObject, randomBytes, webcrypto } from 'crypto';
-import { AsyncService } from './async-service';
-import { LoggerInterface } from './logger';
+import { AsyncService } from '@civkit/core/async-service';
+import { LoggerInterface } from '@civkit/core/logger';
 import fsp from 'fs/promises';
 import fs from 'fs';
 import path from 'path';
@@ -15,8 +15,8 @@ import {
     X509CertificateCreateSelfSignedParams, X509CertificateCreateWithKeyParams,
     X509CertificateGenerator, X509ChainBuilder, cryptoProvider
 } from '@peculiar/x509';
-import { PromiseThrottle } from './throttle';
-import { HashManager } from './hash';
+import { PromiseThrottle } from '@civkit/core/throttle';
+import { HashManager } from '@civkit/core/hash';
 import { isIP } from 'net';
 export * as x509 from '@peculiar/x509';
 
@@ -555,7 +555,7 @@ export abstract class AbstractX509CertificateAuthority extends AbstractX509Manag
             this.selectAlgorithm(caCert.key!);
         const webCryptoCaKey = await webcrypto.subtle.importKey(
             'pkcs8',
-            caCert.key!.export({ type: 'pkcs8', format: 'der' }) as Buffer,
+            caCert.key!.export({ type: 'pkcs8', format: 'der' }) as Buffer<ArrayBuffer>,
             selectedProfile,
             true,
             ['sign'],

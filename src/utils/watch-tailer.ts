@@ -2,7 +2,6 @@ import fs from 'fs';
 import { EventEmitter } from 'events';
 import { promisify } from 'util';
 import { indefiniteLoop } from '../decorators/indefinite-loop';
-import { decodeStream } from 'iconv-lite';
 // import { detectEncoding } from '../lib/encoding';
 
 const pStat = promisify(fs.stat);
@@ -19,7 +18,7 @@ export class FileTailer extends EventEmitter {
 
     fReadBuf = Buffer.alloc(1024 * 4);
 
-    decodeStream?: NodeJS.ReadWriteStream;
+    decoder?: TextDecoder;
 
     textChunks: string[] = [];
 
@@ -86,37 +85,30 @@ export class FileTailer extends EventEmitter {
         });
 
         this.on('chunk', (buf) => {
-            if (this.decodeStream) {
-                this.decodeStream.write(buf);
+            if (!this.decoder) {
+                try {
+                    // Strips a leading BOM by default.
+                    this.decoder = new TextDecoder(this.options?.encoding || 'utf-8');
+                } catch (err) {
+                    this.emit('error', err);
 
-                return;
+                    return;
+                }
             }
 
-            if (this.options?.encoding) {
-                this.decodeStream = decodeStream(this.options.encoding, {
-                    stripBOM: true
-                });
-            } else {
-                this.decodeStream = decodeStream('utf-8', {
-                    stripBOM: true
-                });
+            const text = this.decoder.decode(buf, { stream: true });
+            if (text) {
+                this.emit('text', text);
             }
-
-            this.decodeStream.on('data', (data) => {
-                this.emit('text', data);
-            });
-
-            this.decodeStream.on('error', (err) => {
-                this.emit('error', err);
-            });
-
-            this.decodeStream!.write(buf);
         });
 
         this.once('end', () => {
             this._shutdown = true;
-            if (this.decodeStream) {
-                this.decodeStream.end();
+            if (this.decoder) {
+                const text = this.decoder.decode();
+                if (text) {
+                    this.emit('text', text);
+                }
             }
         });
 

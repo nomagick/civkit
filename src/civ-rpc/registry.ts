@@ -1,6 +1,6 @@
 import { RPCEnvelope, RPCHost, RPC_CALL_ENVIRONMENT, RPC_REFLECT } from './base';
-import { AsyncService } from '../lib/async-service';
-import { Defer } from '../lib/defer';
+import { AsyncService } from '@civkit/core/async-service';
+import { Defer } from '@civkit/core/defer';
 import {
     RPCMethodNotFoundError,
     ParamValidationError,
@@ -10,11 +10,11 @@ import type { container as DIContainer } from 'tsyringe';
 import {
     CoercionError,
     inputSingle, isCoercibleClass, PropOptions, __patchPropOptionsEnumToSet
-} from '../lib/coercible';
+} from '@civkit/core/coercible';
 import { RestParameters, shallowDetectRestParametersKeys } from './magic';
 import { extractMeta, extractTransferProtocolMeta, TransferProtocolMetadata } from './meta';
 import { get } from 'lodash';
-import { NATIVE_CLASS_PROTOTYPES } from '../utils/lang';
+import { NATIVE_CLASS_PROTOTYPES } from '@civkit/core/lang';
 
 const NOTHING = Symbol('NOTHING');
 

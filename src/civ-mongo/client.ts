@@ -1,8 +1,8 @@
 
 
 import { MongoClient, MongoClientOptions, Db, ClientSessionOptions } from 'mongodb';
-import { AsyncService } from '../lib/async-service';
-import { LoggerInterface } from '../lib/logger';
+import { AsyncService } from '@civkit/core/async-service';
+import { LoggerInterface } from '@civkit/core/logger';
 
 export abstract class AbstractMongoDB extends AsyncService {
     client!: MongoClient;

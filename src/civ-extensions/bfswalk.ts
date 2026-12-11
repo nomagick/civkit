@@ -2,10 +2,10 @@ import { EventEmitter } from 'events';
 import * as pathModule from 'path';
 import { promises as fsp, Stats } from 'fs';
 import { decodeWithHintEncoding } from './encoding';
-import { PromiseThrottle } from './throttle';
+import { PromiseThrottle } from '@civkit/core/throttle';
 import _ from 'lodash';
-import type { WalkEntity, WalkOptions, WalkOutEntity } from './fswalk';
-export type { WalkEntity, WalkOptions, WalkOutEntity } from './fswalk';
+import type { WalkEntity, WalkOptions, WalkOutEntity } from '@civkit/core/fswalk';
+export type { WalkEntity, WalkOptions, WalkOutEntity } from '@civkit/core/fswalk';
 
 const bSep = Buffer.from(pathModule.sep);
 

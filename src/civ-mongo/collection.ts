@@ -9,13 +9,13 @@ import {
     CollectionInfo, CreateIndexesOptions, IndexSpecification, CreateCollectionOptions
 } from 'mongodb';
 
-import { AsyncService } from '../lib/async-service';
+import { AsyncService } from '@civkit/core/async-service';
 import { AbstractMongoDB } from './client';
 import _ from 'lodash';
-import { LoggerInterface } from '../lib';
+import { LoggerInterface } from '@civkit/core/logger';
 import { PassThrough, Readable } from 'stream';
 import { deepCreate, vectorize2 } from './misc';
-import { delay } from '../utils/timeout';
+import { delay } from '@civkit/core/timeout';
 
 export abstract class AbstractMongoCollection<T extends Document, P = ObjectId> extends AsyncService {
 

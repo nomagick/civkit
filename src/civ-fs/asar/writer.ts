@@ -3,8 +3,8 @@ import path from 'path';
 import { minimatch } from 'minimatch';
 
 import { ASAR_ERROR, AsarArchive, buildArchiveHeader, createError, DirectoryMetadata, FileMetadata, naiveSplitPath } from './archive';
-import { FsWalk, WalkEntity } from '../fswalk';
-import { iterFileContents } from '../../utils/file-system';
+import { FsWalk, WalkEntity } from '@civkit/core/fswalk';
+import { iterFileContents } from '@civkit/core/file-system';
 
 import type tFSp from 'fs/promises';
 import type tFS from 'fs';

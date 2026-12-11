@@ -2,6 +2,8 @@
 
 Onboarding guide for engineers and AI agents working with civkit, a TypeScript backend toolkit.
 
+**Packages.** civkit is published as `@civkit/core` plus one package per heavy integration, and core itself depends only on `lodash`, `reflect-metadata` and `tslib` (plus `tsyringe` as a peer). The RPC framework is `@civkit/rpc` (`RPCHost`, registries, OpenAPI, transfer-protocol metadata, `ApplicationError`s, `NDJsonStream`, `@Threaded`) and files are `@civkit/fs` (`FancyFile`, mime detection and lookup, temp files, file storage, asar archives, `walkDirForSummary`; depends on `mime-db`, `minimatch`, `@nodelib/fs.walk`). Everything else lives in a package of its own, so a project installs only the external dependencies it uses: `@civkit/extensions` (encoding detection, `BFsWalk`), `@civkit/koa`, `@civkit/express`, `@civkit/mongo`, `@civkit/minio`, `@civkit/smtp`, `@civkit/x509`, `@civkit/zod`, `@civkit/pino`, `@civkit/schedule`, `@civkit/yaml`, `@civkit/gtld`. Subpaths carry over (`civkit/async-service` → `@civkit/core/async-service`, `civkit/civ-rpc` → `@civkit/rpc`, `civkit/fancy-file` → `@civkit/fs`, `civkit/civ-rpc/koa` → `@civkit/koa`). Content sniffing (`mimeOf()`, in `@civkit/fs/mime`, used by `FancyFile` and the HTTP transports) uses the system libmagic through Node's built-in `node:ffi` (Node.js 26+), loaded on first use, so it needs Node.js 26+ and libmagic installed. Extension ↔ type lookup (`mimeOfExt`, `extOfMime`) reads `mime-db` directly. The `civkit` package still exists and re-exports everything, so the `civkit/...` imports used throughout this guide keep working and share module instances with `@civkit/*`. The split is defined in `publish.json`; `src/` keeps a single tree, and code in one package imports another by its public names (`import { AbstractLogger } from '@civkit/core/logger'`, the same subpaths as `civkit/...`), resolved to `src/` through generated tsconfig `paths`, so compiled files ship unmodified.
+
 ---
 
 ## Table of contents
@@ -589,7 +591,7 @@ The most-used pure helpers (import path → names):
 - `civkit/defer` — `Defer()`, `TimedDefer(ms)`, `TimeoutError`.
 - `civkit/hash` — `HashManager` (`hash`, `hashStream`), `HMacManager`, `SaltedHashManager`, `objHashMd5B64Of(obj)` (stable object hash).
 - `civkit/mime` — `mimeOf(bufferOrPath)`, `mimeOfExt`, `extOfMime`, `detectBuff`, `parseContentType`.
-- `civkit/encoding` — `detectEncoding`, `decode` (jschardet + iconv-lite).
+- `civkit/encoding` — `detectEncoding` (jschardet), `decode` (`TextDecoder`).
 - `civkit/random` — `randomPick(set)`, `randomInt`, `randomMultiPick`.
 - `civkit/vectorize` — `vectorize2` (dotted-path flatten; powers Mongo `$set`), `deepClone`, `deepClean`, `parseJSONText`.
 - `civkit/defuse` — `defuse(promise)` (never rejects), `awaitObj(obj)` (await all promise props).
@@ -630,7 +632,7 @@ import 'reflect-metadata';
 ```
 
 - `tsyringe` is a **peer dependency** — install it yourself.
-- Heavy integrations (`koa`, `express`, `mongodb`, `minio`, `pino`, `nodemailer`, `zod`, `libmagic-ffi`, …) are **optionalDependencies** — install the ones the modules you use need.
+- Heavy integrations (`koa`, `express`, `mongodb`, `minio`, `pino`, `nodemailer`, `zod`, …) are **optionalDependencies** — install the ones the modules you use need.
 - Node >= 18.
 
 **Import style.** The package ships a subpath export map. The root barrel (`import { ... } from 'civkit'`) covers decorators/lib/utils/civ-rpc; deep imports (`civkit/async-service`, `civkit/civ-rpc`, `civkit/defer`, …) are preferred for new code. Deep-import only (not in the root barrel): `civkit/civ-rpc/koa`, `civkit/civ-rpc/express`, `civkit/abstract/mongo`, `civkit/abstract/object-storage`, `civkit/abstract/smtp`, `civkit/pino-logger`, `civkit/threaded`, `civkit/pseudo-transfer`, `civkit/finalizer`, `civkit/schedule`, `civkit/async-context`, `civkit/property-injector`, and several utils (`civkit/trie`, `civkit/change-case`, `civkit/yaml`, …).

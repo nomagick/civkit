@@ -2,7 +2,7 @@
 import { get } from 'lodash';
 import {
     Coercible, Prop, autoConstructor, Also
-} from '../lib/coercible';
+} from '@civkit/core/coercible';
 import {
     assignTransferProtocolMeta, extractTransferProtocolMeta,
     RPC_TRANSFER_PROTOCOL_META_SYMBOL, RPC_MARSHAL

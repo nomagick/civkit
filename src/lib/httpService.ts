@@ -373,7 +373,7 @@ export abstract class HTTPService<
         if (isReadable(binary as any)) {
             thingToSend = Readable.toWeb(binary as Readable);
         } else if (Buffer.isBuffer(binary)) {
-            thingToSend = new Blob([binary]);
+            thingToSend = new Blob([binary as Buffer<ArrayBuffer>]);
         } else if (typeof binary === 'string') {
             thingToSend = new Blob([Buffer.from(binary, 'utf-8')]);
         }

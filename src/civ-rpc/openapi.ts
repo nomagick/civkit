@@ -11,10 +11,10 @@ import {
     describeAnonymousValidateFunction,
     isZodType,
     describeType
-} from '../lib/coercible';
+} from '@civkit/core/coercible';
 import {
     chainEntriesSimple as chainEntries, htmlEscape, isConstructor, isPrimitiveType
-} from '../utils';
+} from '@civkit/core/utils';
 import { PICK_RPC_PARAM_DECORATION_META_KEY, InternalRPCOptions } from './registry';
 import { extractTransferProtocolMeta, RawBuffer, RawString, TransferProtocolMetadata } from './meta';
 import { RPCEnvelope } from './base';

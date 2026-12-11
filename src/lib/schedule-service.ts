@@ -4,8 +4,8 @@ import nodeSchedule, {
     RecurrenceRule, RecurrenceSpecDateRange, RecurrenceSpecObjLit,
     JobCallback
 } from 'node-schedule';
-import { AsyncService } from './async-service';
-import { LoggerInterface } from './logger';
+import { AsyncService } from '@civkit/core/async-service';
+import { LoggerInterface } from '@civkit/core/logger';
 
 export type ScheduleRule = RecurrenceRule | RecurrenceSpecDateRange | RecurrenceSpecObjLit | Date | string;
 

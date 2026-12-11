@@ -4,7 +4,7 @@ import {
     vectorize2 as originalVectorize2,
     deepCreate as originalDeepCreate,
     deepSurface as originalDeepSurface,
-} from '../utils/vectorize';
+} from '@civkit/core/vectorize';
 
 export const BSON_PROTOTYPES = new Set<object>();
 

@@ -1,13 +1,21 @@
 import type { ZodType, z } from 'zod';
 import type { ZodArray, ZodIntersection, ZodObject, ZodUnion } from 'zod';
 import {
-    COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL, COERCIBLE_OPTIONS_SYMBOL, Also, Coercible,
-    CoercibleMetaClass, AutoConstructor, Constructor, PropOptions, isCoercibleClass, isZodType,
-    InternalAdditionalPropOptions
-} from "./coercible";
-import { describeType } from './coercible-utils';
-import type { Combine as _Combine, MangledConstructor } from './coercible-utils';
-import { chainEntriesDesc, chainEntriesSimple, reverseObjectKeys } from '../../utils/lang';
+    COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL,
+    COERCIBLE_OPTIONS_SYMBOL,
+    Also,
+    Coercible,
+    CoercibleMetaClass,
+    AutoConstructor,
+    Constructor,
+    PropOptions,
+    isCoercibleClass,
+    isZodType,
+    InternalAdditionalPropOptions,
+    describeType
+} from "@civkit/core/coercible";
+import type { Combine as _Combine, MangledConstructor } from '@civkit/core/coercible';
+import { chainEntriesDesc, chainEntriesSimple, reverseObjectKeys } from '@civkit/core/lang';
 import _ from 'lodash';
 
 export interface InternalAdditionalPropOptionsWithZod<T> extends InternalAdditionalPropOptions<T> {
@@ -476,4 +484,4 @@ export {
     OneOf,
     describeType,
     JSONPrimitive,
-} from './coercible-utils';
+} from '@civkit/core/coercible';

@@ -17,14 +17,14 @@ tskit-prepare:
 tskit-build-pub:
     stage: build
     script:
-        - npm run build:pub
         - npm run mangle-version
+        - npm run build:pub
     dependencies:
         - tskit-prepare
     artifacts:
         expire_in: 30 days
         paths:
-            - ./
+            - dist/
 
 tskit-publish:
     stage: publish

@@ -4,7 +4,6 @@ import { SubProcessRoutine, CustomSpawnOptions } from '../lib/sub-process';
 import { LoggerInterface } from '../lib/logger';
 
 import { ChildProcess } from 'child_process';
-import { ServerSubprocessError } from '../civ-rpc/errors';
 
 export interface AppSpawnOptions extends CustomSpawnOptions {
     debug?: boolean;
@@ -15,8 +14,6 @@ export interface AppSpawnOptions extends CustomSpawnOptions {
 }
 
 export abstract class AbstractSubProcess extends SubProcessRoutine {
-    static override Error = ServerSubprocessError;
-
     protected abstract logger: LoggerInterface;
 
     encoding: BufferEncoding | null = null;

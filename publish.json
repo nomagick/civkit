@@ -1,0 +1,164 @@
+{
+    "$comment": "Package split for publication. Source layout under src/ is untouched; this only decides which compiled module ships in which npm package. Entries are module ids relative to src/ without extension; a trailing '/' claims a whole directory. Anything unclaimed belongs to the default package. External dependencies are detected from the compiled output and versioned from the root package.json. A package's 'dependencies' list, when present, is an allow-list enforced at build time. The umbrella re-exports every module from its owner; 'merge' folds modules that left core back into the old barrels. The umbrella's default export is built from 'default': each key is a merged namespace of the listed modules.",
+    "scope": "@civkit",
+    "compiledDir": "build/pub",
+    "outDir": "dist",
+    "auditDir": "build/audit",
+    "auditLevel": "low",
+    "ignore": [
+        "original-fs"
+    ],
+    "peer": [
+        "tsyringe",
+        "mongodb",
+        "zod"
+    ],
+    "exclude": [
+        "civ-abstract/index",
+        "civ-rpc/framework-specific/index"
+    ],
+    "packages": {
+        "core": {
+            "default": true,
+            "main": "index",
+            "description": "civkit core: AsyncService, Coercible, decorators and utilities",
+            "dependencies": [
+                "lodash",
+                "reflect-metadata",
+                "tslib"
+            ]
+        },
+        "rpc": {
+            "main": "civ-rpc/index",
+            "files": [
+                "civ-rpc/",
+                "lib/threaded",
+                "lib/nd-json"
+            ],
+            "description": "civkit RPC framework: RPCHost, registries, OpenAPI, @Threaded workers"
+        },
+        "fs": {
+            "main": "civ-fs/index",
+            "files": [
+                "civ-fs/"
+            ],
+            "description": "civkit files: FancyFile, mime detection and lookup, temp file manager, file storage, asar archives, directory walk summary"
+        },
+        "extensions": {
+            "main": "civ-extensions/index",
+            "files": [
+                "civ-extensions/"
+            ],
+            "description": "civkit text encoding detection/decoding (jschardet) and encoding-aware fs walker"
+        },
+        "koa": {
+            "main": "civ-rpc/framework-specific/koa",
+            "files": [
+                "civ-rpc/framework-specific/koa"
+            ],
+            "description": "civkit civ-rpc server on Koa"
+        },
+        "express": {
+            "main": "civ-rpc/framework-specific/express",
+            "files": [
+                "civ-rpc/framework-specific/express"
+            ],
+            "description": "civkit civ-rpc server on Express"
+        },
+        "mongo": {
+            "main": "civ-mongo/index",
+            "files": [
+                "civ-mongo/"
+            ],
+            "description": "civkit MongoDB client and AbstractMongoCollection"
+        },
+        "minio": {
+            "main": "civ-abstract/object-storage",
+            "files": [
+                "civ-abstract/object-storage"
+            ],
+            "description": "civkit object storage on MinIO / S3"
+        },
+        "x509": {
+            "main": "lib/x509",
+            "files": [
+                "lib/x509"
+            ],
+            "description": "civkit X.509 certificate helpers"
+        },
+        "smtp": {
+            "main": "civ-abstract/smtp",
+            "files": [
+                "civ-abstract/smtp"
+            ],
+            "description": "civkit SMTP server and mailer"
+        },
+        "zod": {
+            "main": "lib/coercible/coercible-utils-zod",
+            "files": [
+                "lib/coercible/coercible-utils-zod"
+            ],
+            "description": "civkit Coercible integration for zod"
+        },
+        "pino": {
+            "main": "lib/pino-logger",
+            "files": [
+                "lib/pino-logger"
+            ],
+            "description": "civkit logger backed by pino"
+        },
+        "schedule": {
+            "main": "lib/schedule-service",
+            "files": [
+                "lib/schedule-service"
+            ],
+            "description": "civkit cron-style schedule service"
+        },
+        "yaml": {
+            "main": "utils/yaml",
+            "files": [
+                "utils/yaml"
+            ],
+            "description": "civkit YAML helpers"
+        },
+        "gtld": {
+            "main": "utils/gtld",
+            "files": [
+                "utils/gtld"
+            ],
+            "description": "civkit top-level domain helpers"
+        }
+    },
+    "umbrella": {
+        "name": "civkit",
+        "description": "Sets of tools, in typescript (all @civkit/* packages)",
+        "merge": {
+            "index": [
+                "civ-rpc/index",
+                "civ-fs/index",
+                "lib/nd-json",
+                "civ-extensions/bfswalk"
+            ],
+            "utils/file-system": [
+                "civ-fs/walk-summary"
+            ]
+        },
+        "default": {
+            "decorators": [
+                "decorators/index"
+            ],
+            "lib": [
+                "lib/index",
+                "civ-fs/index",
+                "lib/nd-json",
+                "civ-extensions/bfswalk"
+            ],
+            "utils": [
+                "utils/index"
+            ],
+            "civRPC": [
+                "civ-rpc/index"
+            ]
+        }
+    }
+}

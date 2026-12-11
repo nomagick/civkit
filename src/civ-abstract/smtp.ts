@@ -4,11 +4,10 @@ import type { Address } from 'nodemailer/lib/mailer';
 import type tls from 'tls';
 import _ from 'lodash';
 import dnsp from 'dns/promises';
-import { AsyncService, Defer, FancyFile, LoggerInterface, SYSTEM_CPU_COUNT } from '../lib';
+import { AsyncService, Defer, LoggerInterface, SYSTEM_CPU_COUNT, which } from '@civkit/core';
+import { FancyFile, AbstractTempFileManger } from '@civkit/fs';
+import type { AbstractX509Manager } from '@civkit/x509';
 
-import { AbstractX509Manager } from '../lib/x509';
-import { AbstractTempFileManger } from '../lib/temp';
-import { which } from '../utils/which';
 
 export interface SMTPConfig {
     debug?: boolean;

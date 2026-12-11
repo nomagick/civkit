@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
 import 'reflect-metadata';
 import { ParamValidationError, ApplicationError } from './errors';
-import { AsyncService } from '../lib/async-service';
+import { AsyncService } from '@civkit/core/async-service';
 import {
     assignMeta, extractMeta, extractTransferProtocolMeta,
     RPC_MARSHAL,
@@ -13,8 +13,8 @@ import {
     Also, Coercible,
     CoercionError, Prop,
     PropOptions, Combine,
-} from '../lib/coercible';
-import { isPrimitiveLike, marshalErrorLike } from '../utils';
+} from '@civkit/core/coercible';
+import { isPrimitiveLike, marshalErrorLike } from '@civkit/core/lang';
 import { Readable, isReadable } from 'stream';
 import { RPCOptions } from './registry';
 import _, { get } from 'lodash';

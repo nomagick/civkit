@@ -4,15 +4,15 @@ import _ from 'lodash';
 import { cpus } from 'node:os';
 import { isMainThread, Worker, parentPort, workerData, MessageChannel, threadId } from 'node:worker_threads';
 
-import { AbstractPseudoTransfer } from './pseudo-transfer';
-import type { AbstractAsyncContext } from './async-context';
+import { AbstractPseudoTransfer } from '@civkit/core/pseudo-transfer';
+import type { AbstractAsyncContext } from '@civkit/core/async-context';
 import { RPC_REFLECT } from '../civ-rpc/base';
 import { AbstractRPCRegistry, RPCOptions } from '../civ-rpc/registry';
-import { LoggerInterface } from './logger';
-import { perNextTick } from '../decorators/per-tick';
-import { marshalErrorLike } from '../utils/lang';
-import { AsyncService } from './async-service';
-import { Defer } from './defer';
+import { LoggerInterface } from '@civkit/core/logger';
+import { perNextTick } from '@civkit/core/decorators';
+import { marshalErrorLike } from '@civkit/core/lang';
+import { AsyncService } from '@civkit/core/async-service';
+import { Defer } from '@civkit/core/defer';
 
 export enum RUN_IN_THREAD {
     THIS_THREAD,
@@ -131,8 +131,8 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
             }
         };
         worker.on('message', handler);
-        worker.on('error', (err) => {
-            this.logger.error(`Worker thread ${worker.threadId} error: \n${err.stack}`, { err: marshalErrorLike(err) });
+        worker.on('error', (err: any) => {
+            this.logger.error(`Worker thread ${worker.threadId} error: \n${err?.stack}`, { err: marshalErrorLike(err) });
             worker.terminate().catch(() => undefined);
             worker.off('message', handler);
             this.workers.delete(worker);
@@ -588,7 +588,9 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
         this.pseudoTransfer.clearTransferMark(...things);
     }
 
-    override decorators() {
+    override decorators(): ReturnType<AbstractRPCRegistry['decorators']> & {
+        Threaded: AbstractThreadedServiceRegistry['Threaded'];
+    } {
         return {
             ...super.decorators(),
             Threaded: this.Threaded.bind(this),

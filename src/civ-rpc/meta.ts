@@ -1,7 +1,7 @@
 import _, { cloneDeep } from 'lodash';
-import { isConstructor } from '../utils';
+import { isConstructor } from '@civkit/core/lang';
 import type { RPCEnvelope } from './base';
-import { objHashMd5B64Of } from '../lib/hash';
+import { objHashMd5B64Of } from '@civkit/core/hash';
 
 export const RPC_RESULT_META_SYMBOL = Symbol('RPC result metas');
 export const RPC_MARSHAL = Symbol('RPCMarshal');
