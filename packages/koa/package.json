@@ -1,0 +1,38 @@
+{
+    "name": "@civkit/koa",
+    "version": "1.0.0",
+    "description": "civkit civ-rpc server on Koa",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "main": "build/koa.js",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "dependencies": {
+        "busboy": "^1.6.0",
+        "koa": "^2.15.4",
+        "koa-bodyparser": "^4.4.0",
+        "koa-compose": "^4.1.0",
+        "lodash": "^4.17.21",
+        "tslib": "^2.5.0"
+    },
+    "peerDependencies": {
+        "@civkit/core": "^1.0.0",
+        "@civkit/fs": "^1.0.0",
+        "@civkit/rpc": "^1.0.0"
+    },
+    "devDependencies": {
+        "@types/busboy": "^1.5.0",
+        "@types/koa": "^2.13.6",
+        "@types/koa-bodyparser": "^4.3.10",
+        "@types/koa-compose": "^3.2.5"
+    },
+    "engines": {
+        "node": ">=18"
+    }
+}

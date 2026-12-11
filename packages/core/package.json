@@ -1,0 +1,80 @@
+{
+    "name": "@civkit/core",
+    "version": "1.0.0",
+    "description": "civkit core: AsyncService, Coercible, decorators and utilities",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "main": "build/index.js",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "exports": {
+        ".": "./build/index.js",
+        "./abstract/sub-process": "./build/civ-abstract/sub-process.js",
+        "./lib": "./build/lib/index.js",
+        "./decorators": "./build/decorators/index.js",
+        "./utils": "./build/utils/index.js",
+        "./coercible": "./build/lib/coercible/index.js",
+        "./auto-castable": "./build/lib/coercible/index.js",
+        "./async-context": "./build/lib/async-context.js",
+        "./async-service": "./build/lib/async-service.js",
+        "./constants": "./build/lib/constants.js",
+        "./cryptology": "./build/lib/cryptology.js",
+        "./dns": "./build/lib/custom-lookup.js",
+        "./defer": "./build/lib/defer.js",
+        "./finalizer": "./build/lib/finalizer-service.js",
+        "./fswalk": "./build/lib/fswalk.js",
+        "./hash": "./build/lib/hash.js",
+        "./http": "./build/lib/httpService.js",
+        "./logger": "./build/lib/logger.js",
+        "./nested-proxy": "./build/lib/nested-proxy.js",
+        "./progress-stream": "./build/lib/progress-stream.js",
+        "./random": "./build/lib/random.js",
+        "./routed-nested-proxy": "./build/lib/routed-nested-proxy.js",
+        "./signal-bus": "./build/lib/signal-bus.js",
+        "./sub-process": "./build/lib/sub-process.js",
+        "./throttle": "./build/lib/throttle.js",
+        "./trie-router": "./build/lib/trie-router.js",
+        "./pseudo-transfer": "./build/lib/pseudo-transfer.js",
+        "./json-parser-stream": "./build/lib/json-parser-stream.js",
+        "./async-kill": "./build/lib/async-kill.js",
+        "./base32": "./build/utils/base32.js",
+        "./change-case": "./build/utils/change-case.js",
+        "./defuse": "./build/utils/defuse.js",
+        "./docker": "./build/utils/docker.js",
+        "./download": "./build/utils/download.js",
+        "./escape": "./build/utils/escape.js",
+        "./event-stream": "./build/utils/event-stream.js",
+        "./file-system": "./build/utils/file-system.js",
+        "./lang": "./build/utils/lang.js",
+        "./path": "./build/utils/path.js",
+        "./property-injector": "./build/utils/property-injector.js",
+        "./readability": "./build/utils/readability.js",
+        "./sub-emitter": "./build/utils/sub-emitter.js",
+        "./timeout": "./build/utils/timeout.js",
+        "./trie": "./build/utils/trie.js",
+        "./typings": "./build/utils/typings.js",
+        "./vectorize": "./build/utils/vectorize.js",
+        "./watch-tailer": "./build/utils/watch-tailer.js",
+        "./which": "./build/utils/which.js"
+    },
+    "dependencies": {
+        "lodash": "^4.17.21",
+        "reflect-metadata": "^0.1.13",
+        "tslib": "^2.5.0"
+    },
+    "peerDependencies": {
+        "tsyringe": "^4"
+    },
+    "devDependencies": {
+        "@types/lodash": "^4.14.194"
+    },
+    "engines": {
+        "node": ">=18"
+    }
+}

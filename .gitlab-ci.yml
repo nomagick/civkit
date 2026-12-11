@@ -17,14 +17,16 @@ tskit-prepare:
 tskit-build-pub:
     stage: build
     script:
-        - npm run mangle-version
-        - npm run build:pub
+        - npm run build
+        - node scripts/publication.js check
     dependencies:
         - tskit-prepare
     artifacts:
         expire_in: 30 days
         paths:
-            - dist/
+            - package.json
+            - packages/*/package.json
+            - packages/*/build/
 
 tskit-publish:
     stage: publish
@@ -32,5 +34,6 @@ tskit-publish:
         - npm run publish:latest
     dependencies:
         - tskit-build-pub
+    # Versions are plain semver now (no commit hash), so publish once per release tag, not per commit.
     only:
-        - master
+        - tags

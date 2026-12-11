@@ -1,0 +1,32 @@
+{
+    "name": "@civkit/misc",
+    "version": "1.0.0",
+    "description": "civkit text encoding detection/decoding (jschardet) and encoding-aware fs walker",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "main": "build/index.js",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "exports": {
+        ".": "./build/index.js",
+        "./encoding": "./build/encoding.js",
+        "./bfswalk": "./build/bfswalk.js"
+    },
+    "dependencies": {
+        "jschardet": "^3.1.4",
+        "lodash": "^4.17.21",
+        "tslib": "^2.5.0"
+    },
+    "peerDependencies": {
+        "@civkit/core": "^1.0.0"
+    },
+    "engines": {
+        "node": ">=18"
+    }
+}

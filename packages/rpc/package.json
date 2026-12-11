@@ -1,0 +1,33 @@
+{
+    "name": "@civkit/rpc",
+    "version": "1.0.0",
+    "description": "civkit RPC framework: RPCHost, registries, OpenAPI, @Threaded workers",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "main": "build/index.js",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "exports": {
+        ".": "./build/index.js",
+        "./nd-json": "./build/nd-json.js",
+        "./threaded": "./build/threaded.js"
+    },
+    "dependencies": {
+        "lodash": "^4.17.21",
+        "reflect-metadata": "^0.1.13",
+        "tslib": "^2.5.0"
+    },
+    "peerDependencies": {
+        "@civkit/core": "^1.0.0",
+        "tsyringe": "^4"
+    },
+    "engines": {
+        "node": ">=18"
+    }
+}

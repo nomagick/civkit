@@ -2,7 +2,7 @@
 
 Onboarding guide for engineers and AI agents working with civkit, a TypeScript backend toolkit.
 
-**Packages.** civkit is published as `@civkit/core` plus one package per heavy integration, and core itself depends only on `lodash`, `reflect-metadata` and `tslib` (plus `tsyringe` as a peer). The RPC framework is `@civkit/rpc` (`RPCHost`, registries, OpenAPI, transfer-protocol metadata, `ApplicationError`s, `NDJsonStream`, `@Threaded`) and files are `@civkit/fs` (`FancyFile`, mime detection and lookup, temp files, file storage, asar archives, `walkDirForSummary`; depends on `mime-db`, `minimatch`, `@nodelib/fs.walk`). Everything else lives in a package of its own, so a project installs only the external dependencies it uses: `@civkit/extensions` (encoding detection, `BFsWalk`), `@civkit/koa`, `@civkit/express`, `@civkit/mongo`, `@civkit/minio`, `@civkit/smtp`, `@civkit/x509`, `@civkit/zod`, `@civkit/pino`, `@civkit/schedule`, `@civkit/yaml`, `@civkit/gtld`. Subpaths carry over (`civkit/async-service` → `@civkit/core/async-service`, `civkit/civ-rpc` → `@civkit/rpc`, `civkit/fancy-file` → `@civkit/fs`, `civkit/civ-rpc/koa` → `@civkit/koa`). Content sniffing (`mimeOf()`, in `@civkit/fs/mime`, used by `FancyFile` and the HTTP transports) uses the system libmagic through Node's built-in `node:ffi` (Node.js 26+), loaded on first use, so it needs Node.js 26+ and libmagic installed. Extension ↔ type lookup (`mimeOfExt`, `extOfMime`) reads `mime-db` directly. The `civkit` package still exists and re-exports everything, so the `civkit/...` imports used throughout this guide keep working and share module instances with `@civkit/*`. The split is defined in `publish.json`; `src/` keeps a single tree, and code in one package imports another by its public names (`import { AbstractLogger } from '@civkit/core/logger'`, the same subpaths as `civkit/...`), resolved to `src/` through generated tsconfig `paths`, so compiled files ship unmodified.
+**Packages.** civkit is published as `@civkit/core` plus one package per heavy integration, and core itself depends only on `lodash`, `reflect-metadata` and `tslib` (plus `tsyringe` as a peer). The RPC framework is `@civkit/rpc` (`RPCHost`, registries, OpenAPI, transfer-protocol metadata, `ApplicationError`s, `NDJsonStream`, `@Threaded`) and files are `@civkit/fs` (`FancyFile`, mime detection and lookup, temp files, file storage, asar archives; depends on `mime-db`, `minimatch`). Everything else lives in a package of its own, so a project installs only the external dependencies it uses: `@civkit/misc` (encoding detection, `BFsWalk`), `@civkit/koa`, `@civkit/express`, `@civkit/mongo`, `@civkit/minio`, `@civkit/smtp`, `@civkit/x509`, `@civkit/zod`, `@civkit/pino`, `@civkit/schedule`. Each package also exposes its modules as subpaths (`@civkit/core/async-service`, `@civkit/core/logger`, `@civkit/fs/temp`, `@civkit/rpc/nd-json`); single-module packages are imported by name (`@civkit/koa`, `@civkit/mongo`). Content sniffing (`mimeOf()`, in `@civkit/fs/mime`, used by `FancyFile` and the HTTP transports) uses the system libmagic through Node's built-in `node:ffi` (Node.js 26+), loaded on first use, so it needs Node.js 26+ and libmagic installed. Extension ↔ type lookup (`mimeOfExt`, `extOfMime`) reads `mime-db` directly. The repository is an npm workspace: each package lives in `packages/<name>/` with its own `package.json` (its dependencies and public `exports`), `src/` and `tsconfig.json`, and `npm run build` (`tsc -b`) builds them in dependency order. Code in one package imports another by its public names (`import { AbstractLogger } from '@civkit/core/logger'`).
 
 ---
 
@@ -65,7 +65,7 @@ Four ideas shape how these are used:
 
 ## 2. AsyncService — services and lifecycle
 
-`AsyncService` (`civkit/async-service`) is an `EventEmitter` with a readiness state machine:
+`AsyncService` (`@civkit/core/async-service`) is an `EventEmitter` with a readiness state machine:
 
 ```
 'init' ──serviceReady()──▶ 'pending' ──emit('ready')──▶ 'ready'
@@ -79,7 +79,7 @@ The contract every subclass follows:
 
 ```ts
 import { singleton } from 'tsyringe';
-import { AsyncService } from 'civkit/async-service';
+import { AsyncService } from '@civkit/core/async-service';
 
 @singleton()
 export class MyControl extends AsyncService {
@@ -109,14 +109,14 @@ Key facts:
 - **`standDown()`** suspends back to `'init'`; servers use it for graceful shutdown.
 - Never `new` a service — resolve it from the tsyringe container so the singleton graph stays consistent.
 
-`Defer()` from `civkit/defer` returns `{ promise, resolve, reject }` and appears throughout; `TimedDefer(ms)` auto-rejects with `TimeoutError`.
+`Defer()` from `@civkit/core/defer` returns `{ promise, resolve, reject }` and appears throughout; `TimedDefer(ms)` auto-rejects with `TimeoutError`.
 
 ## 3. Coercible — data shapes
 
-`Coercible` (from `civkit/civ-rpc`, `civkit/coercible`, or the root barrel) is the data-modeling core. `AutoCastable` is a legacy alias still found in older codebases; use `Coercible` in new code. Declare a class with `@Prop`, construct with `.from(input)`:
+`Coercible` (from `@civkit/rpc`, `@civkit/core/coercible`, or the root barrel) is the data-modeling core. `AutoCastable` is a legacy alias still found in older codebases; use `Coercible` in new code. Declare a class with `@Prop`, construct with `.from(input)`:
 
 ```ts
-import { Coercible, Prop, Also } from 'civkit/civ-rpc';
+import { Coercible, Prop, Also } from '@civkit/rpc';
 
 enum ENGINE { BROWSER = 'browser', HTTP = 'http' }
 
@@ -145,7 +145,7 @@ What `@Prop` supports (`PropOptions`): `path` (input access path, string or symb
 
 Coercion is real coercion, not just validation: `Number('42')`, boolean-ish strings (`'true' / '1'`), epoch seconds vs. milliseconds for `Date`, single value → `[value]` for `arrayOf`, `Buffer.from`, nested Coercible classes via their own `.from`, zod schemas via `safeParse` (duck-typed — zod is never a hard dependency).
 
-**Type algebra** (from `civkit/civ-rpc` / `civkit/coercible`) — all return new Coercible classes usable anywhere a type is expected, including OpenAPI:
+**Type algebra** (from `@civkit/rpc` / `@civkit/core/coercible`) — all return new Coercible classes usable anywhere a type is expected, including OpenAPI:
 
 ```ts
 Combine(A, B)               // intersection/merge
@@ -154,7 +154,7 @@ Literal({ q: String, n: Number })            // anonymous DTO from a shape
 ArrayOf(String, Thing); DictOf(Thing); AnyOf(A, B, String)
 ```
 
-Zod bridge (`civkit/coercible-zod`): `CastZod(zodSchema)` wraps a schema as a Coercible class; `toZod(CoercibleClass, z)` goes the other way.
+Zod bridge (`@civkit/zod`): `CastZod(zodSchema)` wraps a schema as a Coercible class; `toZod(CoercibleClass, z)` goes the other way.
 
 **Inheritance works**: prop metadata is prototype-chained, so subclassing a DTO extends its fields.
 
@@ -175,9 +175,9 @@ A registry *instance* mints its decorators. The convention is to resolve each re
 ```ts
 // src/services/registry.ts — the app's primary API registry
 import { container, singleton } from 'tsyringe';
-import { KoaRPCRegistry } from 'civkit/civ-rpc/koa';
-import { IntegrityEnvelope } from 'civkit/civ-rpc';
-import { propertyInjectorFactory } from 'civkit/property-injector';
+import { KoaRPCRegistry } from '@civkit/koa';
+import { IntegrityEnvelope } from '@civkit/rpc';
+import { propertyInjectorFactory } from '@civkit/core/property-injector';
 
 @singleton()
 export class RPCRegistry extends KoaRPCRegistry {
@@ -209,7 +209,7 @@ Two things to understand:
 Endpoints live in `RPCHost` subclasses:
 
 ```ts
-import { RPCHost, RPCReflection, RestParameters } from 'civkit/civ-rpc';
+import { RPCHost, RPCReflection, RestParameters } from '@civkit/rpc';
 import { RPCMethod, Param, Ctx, RPCReflect } from '../services/registry';
 
 @singleton()
@@ -267,7 +267,7 @@ rpcReflect.finally(() => ...)     // always
 // src/stand-alone/server.ts
 import 'reflect-metadata';
 import { container, singleton } from 'tsyringe';
-import { KoaServer } from 'civkit/civ-rpc/koa';
+import { KoaServer } from '@civkit/koa';
 
 @singleton()
 export class StandAloneServer extends KoaServer {
@@ -305,14 +305,14 @@ Because registries are transport-free, a single codebase can serve the same regi
 
 ## 5. Errors
 
-`ApplicationError` (from `civkit/civ-rpc`) is a Coercible error with a 5-digit **extended status** convention: `status = protocol status × 100 + sub-code`; the 3-digit `code` (protocol-compatible; maps to the HTTP status when served over HTTP) derives automatically. E.g. `40001` ParamValidationError, `40103` AuthenticationRequired, `42901` TooManyRequests, `50001` ServerInternal.
+`ApplicationError` (from `@civkit/rpc`) is a Coercible error with a 5-digit **extended status** convention: `status = protocol status × 100 + sub-code`; the 3-digit `code` (protocol-compatible; maps to the HTTP status when served over HTTP) derives automatically. E.g. `40001` ParamValidationError, `40103` AuthenticationRequired, `42901` TooManyRequests, `50001` ServerInternal.
 
 Built-ins to throw instead of inventing your own: `ParamValidationError`, `AuthenticationRequiredError`, `AuthenticationFailedError`, `ResourceNotFoundError`, `OperationNotAllowedError`, `AssertionFailureError`, `TooManyRequestsError`, `DownstreamServiceError`, `InternalServerError`, `NotImplementedError`, `RequestPayloadTooLargeError`, …
 
 Custom errors are one line:
 
 ```ts
-import { ApplicationError, StatusCode } from 'civkit/civ-rpc';
+import { ApplicationError, StatusCode } from '@civkit/rpc';
 
 @StatusCode(40202)   // extended status → protocol status 402, sub-code 02
 export class InsufficientCreditsError extends ApplicationError {}
@@ -330,7 +330,7 @@ export class RateLimitTriggeredError extends ApplicationError {
 }
 ```
 
-Collect error classes into catalogs (`export const CRAWLER_ERRORS = [...]`) and feed them to `@Method({ throws })` so OpenAPI documents them. When logging errors, use `marshalErrorLike(err)` (`civkit/lang`): `this.logger.warn('boom', { err: marshalErrorLike(err) })`.
+Collect error classes into catalogs (`export const CRAWLER_ERRORS = [...]`) and feed them to `@Method({ throws })` so OpenAPI documents them. When logging errors, use `marshalErrorLike(err)` (`@civkit/core/lang`): `this.logger.warn('boom', { err: marshalErrorLike(err) })`.
 
 ## 6. The protocol layer: transfer-protocol meta and envelopes
 
@@ -349,7 +349,7 @@ override [RPC_MARSHAL]() { return _.omit(this, 'hashedToken'); }
 `TransferProtocolMetadata` is `{ code?, status?, contentType?, headers?, envelope? }` — `status` is the 5-digit extended status, `code` the 3-digit protocol status; setting one derives the other (`status = code × 100`). Attach it to any value:
 
 ```ts
-import { assignTransferProtocolMeta, RawString, RawBuffer, TPM } from 'civkit/civ-rpc';
+import { assignTransferProtocolMeta, RawString, RawBuffer, TPM } from '@civkit/rpc';
 
 return assignTransferProtocolMeta(markdownText, { contentType: 'text/markdown', envelope: null });
 assignTransferProtocolMeta(result, { code: 202 });          // "accepted" for async processing
@@ -380,7 +380,7 @@ Subclass an envelope for content negotiation — e.g. one that inspects `Accept`
 
 ### 6.4 Streaming
 
-Return a `Readable` (object-mode → NDJSON over HTTP), or build an output Transform stream (civkit ships the low-level pieces: `EventStream` in `civkit/event-stream`, `NDJsonStream` in `civkit/nd-json`; richer SSE codecs are typically app-local code) and commit it early:
+Return a `Readable` (object-mode → NDJSON over HTTP), or build an output Transform stream (civkit ships the low-level pieces: `EventStream` in `@civkit/core/event-stream`, `NDJsonStream` in `@civkit/rpc/nd-json`; richer SSE codecs are typically app-local code) and commit it early:
 
 ```ts
 const sse = new MySSEOutputStream();          // an app-local Transform emitting text/event-stream
@@ -391,7 +391,7 @@ rpcReflect.catch((err) => { sse.write({ event: 'error', data: ... }); sse.end();
 
 ## 7. Async context
 
-`civkit/async-context` provides request-scoped implicit state (thread-local style), built on `AsyncLocalStorage` and wrapped as a service — something average Node projects don't have.
+`@civkit/core/async-context` provides request-scoped implicit state (thread-local style), built on `AsyncLocalStorage` and wrapped as a service — something average Node projects don't have.
 
 Subclass once (`class AsyncLocalContext extends GlobalAsyncContext {}`), inject it anywhere. The API:
 
@@ -402,7 +402,7 @@ Subclass once (`class AsyncLocalContext extends GlobalAsyncContext {}`), inject 
 
 Trace propagation is built in: `setupTraceId()`, `parseTraceparent00()` (W3C traceparent), `getTraceCtx()` / `getTraceId()` — and `AbstractLogger` automatically stamps `traceId`/`traceDt` onto every log line.
 
-What typically rides on the context: the trace id, the authenticated uid (set by the auth DTO inside `.from()`/`assertUser()`, read later by billing), request-scoped flags, and cooperative cancellation (`civkit/async-kill` builds on it — note that module replaces `globalThis.Promise` at import time, so import it deliberately). The context is also **serialized across worker-thread calls** (§8), so a `@Threaded` method sees its caller's trace and identity.
+What typically rides on the context: the trace id, the authenticated uid (set by the auth DTO inside `.from()`/`assertUser()`, read later by billing), request-scoped flags, and cooperative cancellation (`@civkit/core/async-kill` builds on it — note that module replaces `globalThis.Promise` at import time, so import it deliberately). The context is also **serialized across worker-thread calls** (§8), so a `@Threaded` method sees its caller's trace and identity.
 
 ## 8. Multithreading
 
@@ -415,8 +415,8 @@ async renderChart(data: ChartData) { ... }   // call it normally; it runs in a w
 
 Two components:
 
-- **`AbstractThreadedServiceRegistry`** (`civkit/threaded`) — a civ-rpc registry whose methods execute in a worker pool. Calls route to the least-loaded worker; the pool grows on demand and clears idle workers. `@MainThread()` is the inverse — code already in a worker calls back into the main thread. `AbortSignal` propagates across the boundary, and the async context (§7) ships along.
-- **`AbstractPseudoTransfer`** (`civkit/pseudo-transfer`) — the enabling layer. Structured clone only moves plain data; pseudo-transfer extends it to **functions, promises, event emitters, async iterators, and registered custom classes** by walking the value graph and creating remote proxies wired over dedicated `MessageChannel` ports: a method call, a `.then()`, an event subscription, or a `next()` on the other side round-trips transparently. Ports are cleaned up via `Symbol.dispose` and `FinalizationRegistry`.
+- **`AbstractThreadedServiceRegistry`** (`@civkit/rpc/threaded`) — a civ-rpc registry whose methods execute in a worker pool. Calls route to the least-loaded worker; the pool grows on demand and clears idle workers. `@MainThread()` is the inverse — code already in a worker calls back into the main thread. `AbortSignal` propagates across the boundary, and the async context (§7) ships along.
+- **`AbstractPseudoTransfer`** (`@civkit/core/pseudo-transfer`) — the enabling layer. Structured clone only moves plain data; pseudo-transfer extends it to **functions, promises, event emitters, async iterators, and registered custom classes** by walking the value graph and creating remote proxies wired over dedicated `MessageChannel` ports: a method call, a `.then()`, an event subscription, or a `next()` on the other side round-trips transparently. Ports are cleaned up via `Symbol.dispose` and `FinalizationRegistry`.
 
 Setup (once per app): subclass both abstracts, export `const { Threaded } = threadedRegistry.decorators()`, and make the threaded registry a dependency of your server. Workers bootstrap themselves by re-importing the app's config module. One rule to remember: **custom classes that cross the boundary — errors above all — must be registered** with `pseudoTransfer.expectPseudoTransferableType(MyErrorClass)`, or they arrive as plain objects.
 
@@ -467,7 +467,7 @@ src/
 
 ### 9.2 Logger
 
-Subclass `AbstractPinoLogger` (`civkit/pino-logger`) once as `GlobalLogger`; every other class opens with:
+Subclass `AbstractPinoLogger` (`@civkit/pino`) once as `GlobalLogger`; every other class opens with:
 
 ```ts
 logger = this.globalLogger.child({ service: this.constructor.name });
@@ -505,13 +505,13 @@ Every authenticated endpoint declares `auth: AuthDTO` and calls `await auth.asse
 
 ### 9.5 Persistence
 
-- **Mongo** (`civkit/abstract/mongo`): subclass `AbstractMongoDB` once (it auto-cripples on connection errors); then one `AbstractMongoCollection<T>` subclass per collection declaring `collectionName`, `typeclass` (a Coercible model), `indexes`, and `@InjectProperty() mongo!: MongoDB` (the base class wires `dependsOn(this.mongo)` from the prototype property). You get typed CRUD (`get/create/set/save/upsertOne/...` — `set` uses BSON-aware dotted-path `$set` diffs via `vectorize2`), `withTransaction` (bounded retries, unlike the driver's), change streams (`subscribe`), and capped-collection tailing. Civ-mongo is in the box partly for convenience and partly as a reference example of composing the primitives — worth reading before building your own store integration.
+- **Mongo** (`@civkit/mongo`): subclass `AbstractMongoDB` once (it auto-cripples on connection errors); then one `AbstractMongoCollection<T>` subclass per collection declaring `collectionName`, `typeclass` (a Coercible model), `indexes`, and `@InjectProperty() mongo!: MongoDB` (the base class wires `dependsOn(this.mongo)` from the prototype property). You get typed CRUD (`get/create/set/save/upsertOne/...` — `set` uses BSON-aware dotted-path `$set` diffs via `vectorize2`), `withTransaction` (bounded retries, unlike the driver's), change streams (`subscribe`), and capped-collection tailing. Civ-mongo is in the box partly for convenience and partly as a reference example of composing the primitives — worth reading before building your own store integration.
 - **Anything else**: model documents as Coercible classes regardless of store, and build a thin project-owned ODM in the same style — e.g. a `Record extends Coercible` base with `static collectionName`, typed loaders, `save()`, and `[RPC_MARSHAL]` for wire redaction.
 - **Rich collections**: collection classes carry behavior too, not just CRUD. A message-queue collection can implement queue semantics (`enqueueOne`, atomic lease-based `pickOne`, `acknowledgeOne`) as methods; a live-config collection can double as a config bus (change streams + per-key emitters) and mint a distributed `@lock` method decorator from itself. Translate driver errors into domain errors at this layer (e.g. Mongo duplicate-key 11000 → a domain `...OccupiedError`).
 
 ### 9.6 External HTTP APIs
 
-One `HTTPService` (`civkit/http`) subclass per vendor:
+One `HTTPService` (`@civkit/core/http`) subclass per vendor:
 
 ```ts
 export class OpenAICompat extends HTTPService {
@@ -535,9 +535,9 @@ Goes through `@Threaded()` — not hand-rolled `worker_threads`/`postMessage`. S
 
 ### 9.8 Graceful shutdown & temp files
 
-- `AbstractFinalizerService` (`civkit/finalizer`): hooks SIGTERM/SIGINT/uncaught; export `const { Finalizer } = instance.decorators()` and decorate `standDown()` methods with `@Finalizer()` to register teardown in reverse order.
-- `AbstractTempFileManger` (`civkit/temp`): `alloc()` a path, or `cacheReadable()/cacheBuffer()` to get a GC-bound `FancyFile`; `bindPathTo(obj, path)` ties a temp file's lifetime to any object. Everything is swept on exit.
-- `FancyFile` (`civkit/fancy-file`): lazy file handle where mime/size/sha256/path are promise-valued and computed on demand; `FancyFile.auto(x)` accepts paths, URLs, Buffers, streams, Blobs. It's also the type of multipart upload params and integrates with object storage and temp management.
+- `AbstractFinalizerService` (`@civkit/core/finalizer`): hooks SIGTERM/SIGINT/uncaught; export `const { Finalizer } = instance.decorators()` and decorate `standDown()` methods with `@Finalizer()` to register teardown in reverse order.
+- `AbstractTempFileManger` (`@civkit/fs/temp`): `alloc()` a path, or `cacheReadable()/cacheBuffer()` to get a GC-bound `FancyFile`; `bindPathTo(obj, path)` ties a temp file's lifetime to any object. Everything is swept on exit.
+- `FancyFile` (`@civkit/fs/fancy-file`): lazy file handle where mime/size/sha256/path are promise-valued and computed on demand; `FancyFile.auto(x)` accepts paths, URLs, Buffers, streams, Blobs. It's also the type of multipart upload params and integrates with object storage and temp management.
 
 ## 10. Infrastructure services catalog
 
@@ -545,27 +545,27 @@ Each is an `abstract class ... extends AsyncService`; subclass once, supply abst
 
 | Module | Class | Purpose |
 |---|---|---|
-| `civkit/civ-rpc/koa` | `KoaRPCRegistry`, `KoaServer` | HTTP transport (trie router, multipart→FancyFile, NDJSON/stream output, OpenAPI, ReDoc) |
-| `civkit/civ-rpc/express` | `ExpressRegistry`, `ExpressServer` | Express flavor of the same |
-| `civkit/pino-logger` | `AbstractPinoLogger` | pino-backed structured logger with trace correlation |
-| `civkit/async-context` | `AbstractAsyncContext`, `GlobalAsyncContext` | AsyncLocalStorage request/trace context (§7) |
-| `civkit/finalizer` | `AbstractFinalizerService` | graceful shutdown; `@Finalizer()` decorator |
-| `civkit/temp` | `AbstractTempFileManger` | GC- and exit-safe temp files |
-| `civkit/file-storage` | `AbstractStorageManager` | local scattered-path file store |
-| `civkit/threaded` | `AbstractThreadedServiceRegistry` | worker-thread RPC pool; `@Threaded()` (§8) |
-| `civkit/pseudo-transfer` | `AbstractPseudoTransfer` | rich object marshalling across threads (§8) |
-| `civkit/schedule` | `AbstractScheduleService` | node-schedule wrapper; `@Recurred()` decorator |
-| `civkit/signal-bus` | `AbstractSignalBus` | named-signal dispatch (parallel/serial/reverse) |
-| `civkit/abstract/mongo` | `AbstractMongoDB`, `AbstractMongoCollection`, `AbstractMongoCappedCollection` | typed Mongo with cripple/revive |
-| `civkit/abstract/object-storage` | `AbstractObjectStorageService` | minio/S3; FancyFile-aware; presigned URLs |
-| `civkit/abstract/smtp` | `AbstractSMTPSenderService`, `AbstractSMTPReceiverService` | outbound (incl. direct-to-MX) and inbound mail |
-| `civkit/x509` | `AbstractX509Manager`, `AbstractX509CertificateAuthority` | cert loading/watching, self-signed CA |
-| `civkit/http` | `HTTPService` | fetch-based API client base (not an AsyncService) |
-| `civkit/sub-process` (+`civkit/abstract/sub-process`) | `SubProcessRoutine`, `AbstractSubProcess` | promise-wrapped spawn with timeout/line events |
+| `@civkit/koa` | `KoaRPCRegistry`, `KoaServer` | HTTP transport (trie router, multipart→FancyFile, NDJSON/stream output, OpenAPI, ReDoc) |
+| `@civkit/express` | `ExpressRegistry`, `ExpressServer` | Express flavor of the same |
+| `@civkit/pino` | `AbstractPinoLogger` | pino-backed structured logger with trace correlation |
+| `@civkit/core/async-context` | `AbstractAsyncContext`, `GlobalAsyncContext` | AsyncLocalStorage request/trace context (§7) |
+| `@civkit/core/finalizer` | `AbstractFinalizerService` | graceful shutdown; `@Finalizer()` decorator |
+| `@civkit/fs/temp` | `AbstractTempFileManger` | GC- and exit-safe temp files |
+| `@civkit/fs/file-storage` | `AbstractStorageManager` | local scattered-path file store |
+| `@civkit/rpc/threaded` | `AbstractThreadedServiceRegistry` | worker-thread RPC pool; `@Threaded()` (§8) |
+| `@civkit/core/pseudo-transfer` | `AbstractPseudoTransfer` | rich object marshalling across threads (§8) |
+| `@civkit/schedule` | `AbstractScheduleService` | node-schedule wrapper; `@Recurred()` decorator |
+| `@civkit/core/signal-bus` | `AbstractSignalBus` | named-signal dispatch (parallel/serial/reverse) |
+| `@civkit/mongo` | `AbstractMongoDB`, `AbstractMongoCollection`, `AbstractMongoCappedCollection` | typed Mongo with cripple/revive |
+| `@civkit/minio` | `AbstractObjectStorageService` | minio/S3; FancyFile-aware; presigned URLs |
+| `@civkit/smtp` | `AbstractSMTPSenderService`, `AbstractSMTPReceiverService` | outbound (incl. direct-to-MX) and inbound mail |
+| `@civkit/x509` | `AbstractX509Manager`, `AbstractX509CertificateAuthority` | cert loading/watching, self-signed CA |
+| `@civkit/core/http` | `HTTPService` | fetch-based API client base (not an AsyncService) |
+| `@civkit/core/sub-process` (+`@civkit/core/abstract/sub-process`) | `SubProcessRoutine`, `AbstractSubProcess` | promise-wrapped spawn with timeout/line events |
 
 ## 11. Method decorators
 
-From `civkit/decorators` (or root barrel). All are per-instance unless noted:
+From `@civkit/core/decorators` (or root barrel). All are per-instance unless noted:
 
 | Decorator | Semantics |
 |---|---|
@@ -586,24 +586,24 @@ From `civkit/decorators` (or root barrel). All are per-instance unless noted:
 
 The most-used pure helpers (import path → names):
 
-- `civkit/lang` — **`marshalErrorLike(err)`** (error → plain object; the standard for logging), `stringifyErrorLike`, prototype-chain walkers, `parseUrl`.
-- `civkit/timeout` — `delay(ms)`, `timeout(promise, ttl)`.
-- `civkit/defer` — `Defer()`, `TimedDefer(ms)`, `TimeoutError`.
-- `civkit/hash` — `HashManager` (`hash`, `hashStream`), `HMacManager`, `SaltedHashManager`, `objHashMd5B64Of(obj)` (stable object hash).
-- `civkit/mime` — `mimeOf(bufferOrPath)`, `mimeOfExt`, `extOfMime`, `detectBuff`, `parseContentType`.
-- `civkit/encoding` — `detectEncoding` (jschardet), `decode` (`TextDecoder`).
-- `civkit/random` — `randomPick(set)`, `randomInt`, `randomMultiPick`.
-- `civkit/vectorize` — `vectorize2` (dotted-path flatten; powers Mongo `$set`), `deepClone`, `deepClean`, `parseJSONText`.
-- `civkit/defuse` — `defuse(promise)` (never rejects), `awaitObj(obj)` (await all promise props).
-- `civkit/event-stream` — `EventStream` (object-mode → SSE framing).
-- `civkit/nd-json` — `NDJsonStream` / `NDJsonDecodeStream`.
-- `civkit/json-parser-stream` — `JSONParserStream` / `JSONAccumulation`: incremental, damage-tolerant JSON parsing (built for LLM output; handles JSON embedded in prose, truncated input).
-- `civkit/fswalk` — `FsWalk.walk/walkOut` (recursive dir walker; handy for static file serving).
-- `civkit/trie-router` / `civkit/trie` — `TrieRouter`, `TrieNode`.
-- `civkit/download` — `downloadFile(uri, dest)`.
-- `civkit/readability` — `humanReadableDataSize`.
-- `civkit/escape` — `htmlEscape` tagged template.
-- `civkit/change-case`, `civkit/yaml`, `civkit/base32`, `civkit/which`, `civkit/gtld`, `civkit/path`, `civkit/file-system`, `civkit/watch-tailer` (tail -F), `civkit/cryptology` (simple AES-256), `civkit/custom-lookup` (custom DNS), `civkit/sub-emitter`, `civkit/property-injector`.
+- `@civkit/core/lang` — **`marshalErrorLike(err)`** (error → plain object; the standard for logging), `stringifyErrorLike`, prototype-chain walkers, `parseUrl`.
+- `@civkit/core/timeout` — `delay(ms)`, `timeout(promise, ttl)`.
+- `@civkit/core/defer` — `Defer()`, `TimedDefer(ms)`, `TimeoutError`.
+- `@civkit/core/hash` — `HashManager` (`hash`, `hashStream`), `HMacManager`, `SaltedHashManager`, `objHashMd5B64Of(obj)` (stable object hash).
+- `@civkit/fs/mime` — `mimeOf(bufferOrPath)`, `mimeOfExt`, `extOfMime`, `detectBuff`, `parseContentType`.
+- `@civkit/misc/encoding` — `detectEncoding` (jschardet), `decode` (`TextDecoder`).
+- `@civkit/core/random` — `randomPick(set)`, `randomInt`, `randomMultiPick`.
+- `@civkit/core/vectorize` — `vectorize2` (dotted-path flatten; powers Mongo `$set`), `deepClone`, `deepClean`, `parseJSONText`.
+- `@civkit/core/defuse` — `defuse(promise)` (never rejects), `awaitObj(obj)` (await all promise props).
+- `@civkit/core/event-stream` — `EventStream` (object-mode → SSE framing).
+- `@civkit/rpc/nd-json` — `NDJsonStream` / `NDJsonDecodeStream`.
+- `@civkit/core/json-parser-stream` — `JSONParserStream` / `JSONAccumulation`: incremental, damage-tolerant JSON parsing (built for LLM output; handles JSON embedded in prose, truncated input).
+- `@civkit/core/fswalk` — `FsWalk.walk/walkOut` (recursive dir walker; handy for static file serving).
+- `@civkit/core/trie-router` / `@civkit/core/trie` — `TrieRouter`, `TrieNode`.
+- `@civkit/core/download` — `downloadFile(uri, dest)`.
+- `@civkit/core/readability` — `humanReadableDataSize`.
+- `@civkit/core/escape` — `htmlEscape` tagged template.
+- `@civkit/core/change-case`, `@civkit/core/base32`, `@civkit/core/which`, `@civkit/core/path`, `@civkit/core/file-system`, `@civkit/core/watch-tailer` (tail -F), `@civkit/core/cryptology` (simple AES-256), `@civkit/core/dns` (custom DNS), `@civkit/core/sub-emitter`, `@civkit/core/property-injector`.
 
 ## 13. Environment setup
 
@@ -635,7 +635,7 @@ import 'reflect-metadata';
 - Heavy integrations (`koa`, `express`, `mongodb`, `minio`, `pino`, `nodemailer`, `zod`, …) are **optionalDependencies** — install the ones the modules you use need.
 - Node >= 18.
 
-**Import style.** The package ships a subpath export map. The root barrel (`import { ... } from 'civkit'`) covers decorators/lib/utils/civ-rpc; deep imports (`civkit/async-service`, `civkit/civ-rpc`, `civkit/defer`, …) are preferred for new code. Deep-import only (not in the root barrel): `civkit/civ-rpc/koa`, `civkit/civ-rpc/express`, `civkit/abstract/mongo`, `civkit/abstract/object-storage`, `civkit/abstract/smtp`, `civkit/pino-logger`, `civkit/threaded`, `civkit/pseudo-transfer`, `civkit/finalizer`, `civkit/schedule`, `civkit/async-context`, `civkit/property-injector`, and several utils (`civkit/trie`, `civkit/change-case`, `civkit/yaml`, …).
+**Import style.** Import from the package that owns the code: its root (`@civkit/core`, `@civkit/rpc`, `@civkit/fs`) or one of its subpaths (`@civkit/core/async-service`, `@civkit/core/defer`, `@civkit/rpc/threaded`, `@civkit/fs/temp`). Core's root barrel covers decorators/lib/utils; some modules are subpath-only: `@civkit/core/pseudo-transfer`, `@civkit/core/finalizer`, `@civkit/core/async-context`, `@civkit/core/property-injector`, `@civkit/core/trie`, `@civkit/core/change-case`, …. Single-module packages are imported by name (`@civkit/koa`, `@civkit/express`, `@civkit/mongo`, `@civkit/minio`, `@civkit/smtp`, `@civkit/pino`, `@civkit/schedule`).
 
 **Older codebases** (civkit 0.9.x): HTTP routing declared as `@Method({ ext: { http } })` (0.10.x prefers `proto: { http }`; adapters read both), serialization via `toJSON()`-style methods rather than `[RPC_MARSHAL]`, and the `AutoCastable` name for `Coercible`.
 

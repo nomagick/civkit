@@ -26,18 +26,18 @@ For full API details read `GUIDE.md` at the civkit repo root (also usable from `
 1. Every `AsyncService` constructor ends with `super(...arguments)` (that's how injected services become lifecycle dependencies), and every `init()` ends with `this.emit('ready')` after `await this.dependencyReady()`. Missing `emit('ready')` fails loudly (TimeoutError); missing `super(...arguments)` fails silently with init races.
 2. Never `new` a service — `container.resolve(X)`. File-bottom idiom: `const instance = container.resolve(X); export default instance;` and for registry-like services also `export const { ... } = instance.decorators();`.
 3. RPC decorators (`Method`/`RPCMethod`/`Param`/`Ctx`/`RPCReflect`), `@Finalizer`, `@Threaded`, `@Recurred` are minted from **registry instances**. Apps often run several registries (HTTP API, threaded, in-process, scheduler) — import each decorator from the module of the registry that should own the method. The explicit exports are for clarity and correctness about ownership (base-registry decorators generally work for subclasses).
-4. Throw `ApplicationError` subclasses (from `civkit/civ-rpc`), never bare `Error`, in request paths. Custom error = `@StatusCode(NNNNN) class X extends ApplicationError {}` — a 5-digit extended status (`protocol status × 100 + subcode`); the response status follows automatically through whatever adapter serves the call.
-5. Log errors as `{ err: marshalErrorLike(err) }` (`civkit/lang`). Every class opens with `logger = this.globalLogger.child({ service: this.constructor.name });`.
+4. Throw `ApplicationError` subclasses (from `@civkit/rpc`), never bare `Error`, in request paths. Custom error = `@StatusCode(NNNNN) class X extends ApplicationError {}` — a 5-digit extended status (`protocol status × 100 + subcode`); the response status follows automatically through whatever adapter serves the call.
+5. Log errors as `{ err: marshalErrorLike(err) }` (`@civkit/core/lang`). Every class opens with `logger = this.globalLogger.child({ service: this.constructor.name });`.
 6. CPU-heavy work goes through `@Threaded()` (threaded registry + pseudo-transfer), not raw `worker_threads`/`postMessage`. Register custom error classes crossing the boundary: `pseudoTransfer.expectPseudoTransferableType(ErrClass)`.
-7. Request-scoped state goes on the async context (`civkit/async-context`), not on parameters threaded through every call: `ctxMgr.get/set` anywhere, `bridged(fn)` across untracked callbacks. Trace ids propagate automatically into logs, and the context ships across `@Threaded` calls.
-8. Prefer deep imports (`civkit/async-service`, `civkit/civ-rpc`, `civkit/defer`, ...). Adapters and abstracts are deep-import only: `civkit/civ-rpc/koa`, `civkit/abstract/mongo`, `civkit/pino-logger`, `civkit/threaded`, `civkit/finalizer`, `civkit/temp`, `civkit/async-context`, `civkit/property-injector`. Split packages: `@civkit/core/<same subpath>` for core, `@civkit/rpc` for civ-rpc (plus `@civkit/rpc/nd-json`, `@civkit/rpc/threaded`), `@civkit/fs` for files (`FancyFile`, mime, temp, file storage; source in `src/civ-fs/`), and the integrations are their own packages (`@civkit/koa`, `@civkit/mongo`, `@civkit/pino`, …); `civkit/...` still works via the umbrella. Core may depend only on lodash, reflect-metadata, tslib (tsyringe as peer): the build fails otherwise. A module needing anything else goes to a satellite package in `publish.json`. Inside civkit, a module of one package imports another package by its public names only: the bare package name for that package's main module, otherwise the alias from the root `package.json` `exports` (`import { AbstractLogger } from '@civkit/core/logger'`, `'@civkit/core/civ-rpc/base'`). A module that needs a new public name gets an alias in the root `exports`, its path must be `<name>`, `lib/<name>` or `utils/<name>` under `src/`, which is all tsconfig `paths` maps (two lines per package). Each package's `exports` holds exactly its public names; the publish build fails on relative imports across packages and on non-public `@civkit/...` paths.
+7. Request-scoped state goes on the async context (`@civkit/core/async-context`), not on parameters threaded through every call: `ctxMgr.get/set` anywhere, `bridged(fn)` across untracked callbacks. Trace ids propagate automatically into logs, and the context ships across `@Threaded` calls.
+8. Prefer deep imports (`@civkit/core/async-service`, `@civkit/rpc`, `@civkit/core/defer`, ...). Adapters and abstracts are deep-import only: `@civkit/koa`, `@civkit/mongo`, `@civkit/pino`, `@civkit/rpc/threaded`, `@civkit/core/finalizer`, `@civkit/fs/temp`, `@civkit/core/async-context`, `@civkit/core/property-injector`. Split packages: `@civkit/core/<same subpath>` for core, `@civkit/rpc` for civ-rpc (plus `@civkit/rpc/nd-json`, `@civkit/rpc/threaded`), `@civkit/fs` for files (`FancyFile`, mime, temp, file storage; source in `src/civ-fs/`), and the integrations are their own packages (`@civkit/koa`, `@civkit/mongo`, `@civkit/pino`, …). Working on civkit itself: it is an npm workspace, one package per `packages/<name>/` (own `package.json`, `src/`, `tsconfig.json`), built with `npm run build` (`tsc -b`). Core may depend only on lodash, reflect-metadata, tslib (tsyringe as peer); a module stays in core unless it needs anything else. Across packages, import public names only (`@civkit/core/logger`, `@civkit/rpc`), never relative paths; inside a package, import relatively. Siblings depend on each other as peers on the same major (`^1.0.0`). `node scripts/publication.js check` verifies declared vs imported dependencies and the core allow-list.
 9. Environment: consumer tsconfig has `experimentalDecorators: true`, `emitDecoratorMetadata: true`, `useDefineForClassFields: false` (TypeScript decorators; TC39-style decorators lack the metadata civkit reads). Entry point starts with `import 'reflect-metadata'`. `tsyringe` is a peer dependency.
 
 ## Recipe: service
 
 ```ts
 import { singleton } from 'tsyringe';
-import { AsyncService } from 'civkit/async-service';
+import { AsyncService } from '@civkit/core/async-service';
 
 @singleton()
 export class FooControl extends AsyncService {
@@ -57,7 +57,7 @@ Callers await `fooControl.serviceReady()` (lazy init + revive-from-'crippled'). 
 ## Recipe: DTO
 
 ```ts
-import { Coercible, Prop, Also } from 'civkit/civ-rpc';
+import { Coercible, Prop, Also } from '@civkit/rpc';
 
 @Also({ dictOf: Object })                       // keep unknown extra keys
 export class CrawlOptions extends Coercible {
@@ -74,7 +74,7 @@ const o = CrawlOptions.from(input);             // coerces + validates; throws C
 ## Recipe: RPC endpoint
 
 ```ts
-import { RPCHost, RPCReflection, RestParameters } from 'civkit/civ-rpc';
+import { RPCHost, RPCReflection, RestParameters } from '@civkit/rpc';
 import { RPCMethod, Param, Ctx, RPCReflect } from '../services/registry';  // the registry that owns this method
 
 @singleton()
@@ -113,7 +113,7 @@ Input = the transport's merged joint input (for HTTP: `{ ...query, ...body, ...p
 ```ts
 // services/registry.ts — one module per registry; apps may have several (HTTP, threaded, LPC, ...)
 @singleton()
-export class RPCRegistry extends KoaRPCRegistry {        // civkit/civ-rpc/koa
+export class RPCRegistry extends KoaRPCRegistry {        // @civkit/koa
     container = container;
     static override envelope = IntegrityEnvelope;        // or a custom envelope subclass
     // abstract deps: logger, tempFileManager, ctxMgr — inject via constructor
@@ -121,7 +121,7 @@ export class RPCRegistry extends KoaRPCRegistry {        // civkit/civ-rpc/koa
 const instance = container.resolve(RPCRegistry);
 export default instance;
 export const { Method, RPCMethod, RPCReflect, Param, Ctx } = instance.decorators();
-export const InjectProperty = propertyInjectorFactory(container);   // civkit/property-injector
+export const InjectProperty = propertyInjectorFactory(container);   // @civkit/core/property-injector
 
 // stand-alone/server.ts
 @singleton()
@@ -155,7 +155,7 @@ Pseudo-transfer extends structured clone with remote proxies for functions, prom
 
 // db/mongo/foo.ts — per collection
 @singleton()
-export class FooCollection extends AbstractMongoCollection<FooDoc> {   // civkit/abstract/mongo
+export class FooCollection extends AbstractMongoCollection<FooDoc> {   // @civkit/mongo
     collectionName = 'foos';
     typeclass = FooDoc;                       // a Coercible model
     indexes: this['indexes'] = [['uidCreated', { uid: 1, createdAt: -1 }]];
@@ -165,7 +165,7 @@ export class FooCollection extends AbstractMongoCollection<FooDoc> {   // civkit
 
 Use `get/create/set/save/upsertOne/...` (`set` does BSON-aware dotted `$set` diffs) and civkit's `withTransaction` (bounded retries — not the driver's). Civ-mongo also serves as a reference example of composing the primitives — mirror its style when integrating other stores.
 
-## Cheat sheet: method decorators (`civkit/decorators`)
+## Cheat sheet: method decorators (`@civkit/core/decorators`)
 
 `@retry(n, ms?)` · `@retryWith(pred, n, ms?)` · `@throttle(ms)` (leading-edge, shares last promise) · `@debounce(ms, max?)` · `@maxConcurrency(n)` (**drops to an in-flight promise, does not queue**) · `@serialOperation()` · `@perTick()` · `@perNextTick()` (coalesce, returns `undefined`) · `@runOnce()` (memoize forever) · `@indefiniteLoop()`.
 
