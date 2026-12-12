@@ -7,12 +7,13 @@ export class AbortError extends Error { }
 const origPromise = Promise;
 
 export class PromiseWithKill<T = void> extends Promise<T> {
-    override then(this: Promise<unknown>, onFulfilled: (i: any) => any, onRejected: (i: any) => any) {
+    override then(this: Promise<unknown>, onFulfilled?: ((i: any) => any) | null, onRejected?: ((i: any) => any) | null) {
 
         const handler = (arg: any) => {
             const traceCtx = getTraceCtx();
             if (!traceCtx) {
-                return onFulfilled?.call(undefined, arg);
+                // Without a fulfillment handler, pass the value through (e.g. p.catch(fn), p.then()).
+                return typeof onFulfilled === 'function' ? onFulfilled.call(undefined, arg) : arg;
             }
             const killed = traceCtx[ASYNC_KILL];
             if (killed) {
@@ -22,7 +23,7 @@ export class PromiseWithKill<T = void> extends Promise<T> {
                 return Promise.reject(err);
             }
 
-            return onFulfilled?.call(undefined, arg);
+            return typeof onFulfilled === 'function' ? onFulfilled.call(undefined, arg) : arg;
         };
 
         return super.then(handler, onRejected);

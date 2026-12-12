@@ -7,7 +7,7 @@ import {
 function _vectorize(obj: object, stack: string[] = []) {
     const vectors: Array<[string, any]> = [];
     for (const x in obj) {
-        if (obj.hasOwnProperty(x)) {
+        if (Object.prototype.hasOwnProperty.call(obj, x)) {
             const val = (obj as any)[x];
             if (
                 val !== null &&
@@ -39,14 +39,14 @@ export function _vectorize2(
             if (k === 'length') {
                 continue;
             }
-            if (!obj.hasOwnProperty(k)) {
+            if (!Object.prototype.hasOwnProperty.call(obj, k)) {
                 continue;
             }
             vectors.push([stack.concat(k).join('.'), deepSurface(v)]);
             continue;
         }
 
-        if (obj.hasOwnProperty(k)) {
+        if (Object.prototype.hasOwnProperty.call(obj, k)) {
             // Fall back to simple object whenever key contains dot or $
             // MongoDB cannot query keys with dot or $
             if (k.includes('.') || k.includes('$')) {
@@ -65,7 +65,7 @@ export function _vectorize2(
                 } else if (isPrimitiveLike(v, ...additionalPrimitivePrototypeSets)) {
                     vectors.push([stack.concat(k).join('.'), v]);
                 } else {
-                    vectors.push(..._vectorize2(v, stack.concat(k)));
+                    vectors.push(..._vectorize2(v, stack.concat(k), 'inherited', ...additionalPrimitivePrototypeSets));
                 }
 
                 continue;
@@ -117,14 +117,20 @@ export function specialDeepVectorize(obj: object, stack: string[] = [], refStack
     if (!(obj && typeof obj.hasOwnProperty === 'function')) {
         return [];
     }
+    const keys: string[] = [];
+    for (const x in obj) {
+        keys.push(x);
+    }
     if (obj instanceof Error) {
-        Object.defineProperties(obj, {
-            name: { enumerable: true },
-            message: { enumerable: true },
-        });
+        // name and message are usually non-enumerable or inherited; include them without touching the error itself.
+        for (const x of ['name', 'message']) {
+            if (!keys.includes(x)) {
+                keys.push(x);
+            }
+        }
     }
 
-    for (const x in obj) {
+    for (const x of keys) {
         // if (!obj.hasOwnProperty(x)) {
         //     continue;
         // }
@@ -249,6 +255,7 @@ export function deepClone(input: any, customizer?: (v: any) => any, db: WeakMap<
     let clone: any;
     if (Array.isArray(input)) {
         clone = [...input];
+        db.set(input, clone);
     } else if (Buffer.isBuffer(input)) {
         clone = Buffer.from(input);
         db.set(input, clone);
@@ -307,6 +314,7 @@ export function deepCloneAndExpose(input: any, customizer?: (v: any) => any, db:
     let clone: any;
     if (Array.isArray(input)) {
         clone = [...input];
+        db.set(input, clone);
     } else if (Buffer.isBuffer(input)) {
         clone = Buffer.from(input);
         db.set(input, clone);

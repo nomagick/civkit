@@ -4,14 +4,16 @@ export function humanReadableDataSize(size: number | string | void) {
         return '';
     }
 
-    const parsed = parseInt(size as any, 10);
-    if (!parsed) {
+    // parseInt() would read a number >= 1e21 through its exponential string form ('2.4e+27' -> 2).
+    const parsed = typeof size === 'number' ? Math.trunc(size) : parseInt(size as any, 10);
+    if (!parsed || !Number.isFinite(parsed)) {
         return `${size}`;
     }
 
-    const i = Math.floor(Math.log(parsed) / Math.log(1024));
+    const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+    const i = Math.min(Math.floor(Math.log(Math.abs(parsed)) / Math.log(1024)), units.length - 1);
     const n = parsed / Math.pow(1024, i);
-    return n.toFixed(2) + ['B', 'kB', 'MB', 'GB', 'TB'][i];
+    return n.toFixed(2) + units[i];
 }
 
 export function formatDateUTC(date: Date) {

@@ -25,7 +25,7 @@ export function maxConcurrency(cap: number = 1) {
 
             try {
                 const r = func.apply(this, argv);
-                if (r.then && typeof r.then === 'function') {
+                if (typeof r?.then === 'function') {
                     r.then(
                         () => (conf.s -= 1),
                         () => (conf.s -= 1)

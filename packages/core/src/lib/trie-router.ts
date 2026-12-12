@@ -66,19 +66,8 @@ export class TrieRouter<D = unknown> {
     protected stringToArrayRoute(route: string): RouteKey[] {
         const orig = route.split(this.delimiter);
 
-        if (orig.length <= 1) {
-            return orig;
-        }
-
-        const head = orig[0];
-        const last = orig[orig.length - 1];
-        const middle = orig.slice(1, orig.length - 1);
-
-        if (head === '') {
-            return [head, ...middle, last];
-        }
-
-        return ['', head, ...middle, last];
+        // A missing leading delimiter is implied: 'a/b' and 'a' route like '/a/b' and '/a'.
+        return orig[0] === '' ? orig : ['', ...orig];
     }
 
     match(
@@ -87,14 +76,20 @@ export class TrieRouter<D = unknown> {
         props: Record<string, unknown> = {}
     ): [D, Record<string, unknown>][] {
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
-        let ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;
-
-        let stack = route;
-
-        [ptr, stack] = ptr.seek(...stack);
+        const ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;
+        const stack = route;
 
         if (stack.length === 0) {
             return ptr.payload?.data ? ptr.payload?.data.map((x) => [x, props]) : [];
+        }
+
+        // Static segments take priority; params and rests are tried only when the static branch has no match.
+        const staticChild = ptr.children.get(stack[0]);
+        if (staticChild) {
+            const staticMatches = this.match(stack.slice(1), staticChild, props);
+            if (staticMatches.length) {
+                return staticMatches;
+            }
         }
 
         const nextSteps: Array<[TrieNode<RouteKey, RouteVec<D>>, Record<string, unknown>]> = [];

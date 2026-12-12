@@ -2,6 +2,11 @@ import { createHash, createHmac } from 'crypto';
 import { Readable as ReadableStream } from 'stream';
 import { objectHash } from './object-hash';
 
+function toUpdatable(target: string | Buffer | ArrayBuffer) {
+    // crypto's update() takes strings and ArrayBufferViews, not a bare ArrayBuffer; Buffer.from() wraps it without copying.
+    return target instanceof ArrayBuffer ? Buffer.from(target) : target;
+}
+
 export class HashManager<T extends string | Buffer = string> {
     protected algorithm: string = 'sha256';
     protected outputFormat: BufferEncoding | 'buffer' = 'hex';
@@ -17,7 +22,7 @@ export class HashManager<T extends string | Buffer = string> {
 
     hash<P extends string | Buffer = T>(target: string | Buffer | ArrayBuffer, outputFormat = this.outputFormat): P {
         const hashObj = createHash(this.algorithm);
-        hashObj.update(target as Buffer);
+        hashObj.update(toUpdatable(target));
         if (outputFormat && outputFormat !== 'buffer') {
             return hashObj.digest(outputFormat) as P;
         } else {
@@ -61,7 +66,7 @@ export class HMacManager<T extends string | Buffer = string> {
 
     sign<P extends string | Buffer = T>(target: string | Buffer | ArrayBuffer, outputFormat = this.outputFormat): P {
         const hashObj = createHmac(this.algorithm, this.key);
-        hashObj.update(target as Buffer);
+        hashObj.update(toUpdatable(target));
         if (outputFormat && outputFormat !== 'buffer') {
             return hashObj.digest(outputFormat) as P;
         } else {
@@ -111,15 +116,12 @@ export class SaltedHashManager<T extends string | Buffer = Buffer> extends HashM
         targetHash.forEach((vlu, idx) => {
             fusionBuffer[COLUMN_INSERTION_FACTOR * idx + 1] = vlu;
         });
-        if (outputFormat && outputFormat !== 'buffer') {
-            return super.hash(fusionBuffer, outputFormat) as P;
-        } else {
-            return super.hash(fusionBuffer) as P;
-        }
+
+        return super.hash<P>(fusionBuffer, outputFormat);
     }
 
     override hashStream<P extends string | Buffer = T>(target: ReadableStream, outputFormat = this.outputFormat): Promise<P> {
-        return super.hashStream<Buffer>(target, undefined).then((r) => {
+        return super.hashStream<Buffer>(target, 'buffer').then((r) => {
             const targetHash = r;
             const fusionBuffer = Buffer.alloc(targetHash.length + this.seedHash.length);
             this.seedHash.forEach((vlu, idx) => {
@@ -128,11 +130,8 @@ export class SaltedHashManager<T extends string | Buffer = Buffer> extends HashM
             targetHash.forEach((vlu, idx) => {
                 fusionBuffer[COLUMN_INSERTION_FACTOR * idx + 1] = vlu;
             });
-            if (outputFormat && outputFormat !== 'buffer') {
-                return super.hash<P>(fusionBuffer, outputFormat);
-            } else {
-                return super.hash<P>(fusionBuffer);
-            }
+
+            return super.hash<P>(fusionBuffer, outputFormat);
         });
     }
 }

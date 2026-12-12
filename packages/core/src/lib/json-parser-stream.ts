@@ -26,6 +26,7 @@ const NUMBER_S = new Set('-+0123456789eE.');
 const NUMBER_0_S = new Set('-0123456789');
 const NUMBER_D_S = new Set('0123456789');
 const HEX_NUMBER_S = new Set('0123456789abcdefABCDEF');
+const COMPLETE_NUMBER_R = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
 const ESCAPE_M = new Map([
     ['"', '"'],
     ['\\', '\\'],
@@ -49,6 +50,13 @@ export interface JSONParserStreamOptions {
     expectAbruptTerminationOfInput?: boolean;
 
     swallowErrors?: boolean;
+
+    /**
+     * Character encoding of Buffer input, as a WHATWG Encoding label understood by TextDecoder
+     * (e.g. 'utf-8', 'utf-16le', 'gbk', 'shift_jis'). Defaults to 'utf-8'.
+     * String input is already text and is never decoded.
+     */
+    encoding?: string;
 
 }
 
@@ -96,7 +104,7 @@ export class JSONParserStream extends Transform {
     static parse(input: string, opts?: JSONParserStreamOptions) {
         const i = new this(opts);
         i._syncBuff = [];
-        i.pendingChunks.push(Buffer.from(input, 'utf-8'));
+        i.pendingChunks.push(input);
         i.resume();
         i.routine();
         i.finishLingeringStack();
@@ -106,8 +114,12 @@ export class JSONParserStream extends Transform {
 
     override push(chunk: Partial<JSONParserEvent> | null, enc?: any) {
         if (chunk && chunk.event !== 'raw') {
-            Reflect.set(chunk, 'offset', this.n);
-            Reflect.set(chunk, 'byteOffset', this.bn);
+            if (Reflect.get(chunk, 'offset') === undefined) {
+                Reflect.set(chunk, 'offset', this.n);
+            }
+            if (Reflect.get(chunk, 'byteOffset') === undefined) {
+                Reflect.set(chunk, 'byteOffset', this.bn);
+            }
         }
 
         if (this._syncBuff && chunk !== null) {
@@ -122,8 +134,9 @@ export class JSONParserStream extends Transform {
     protected everParsedAnything?: boolean;
     public encoding: string = 'utf-8';
     protected __decoder?: TextDecoder;
+    protected __rawDecoder?: TextDecoder;
 
-    protected pendingChunks: Buffer[] = [];
+    protected pendingChunks: (Buffer | string)[] = [];
 
     protected bn: number = -1;
     protected n: number = -1;
@@ -142,9 +155,32 @@ export class JSONParserStream extends Transform {
         return this.__decoder;
     }
 
+    // Decodes Buffer chunks for 'raw' events. Separate from `decoder`, which is fed byte by byte.
+    protected get rawDecoder() {
+        this.__rawDecoder ??= new TextDecoder(this.encoding, { fatal: false, ignoreBOM: true });
+
+        return this.__rawDecoder;
+    }
+
     protected *step() {
-        let buff: Buffer | undefined;
-        while (buff = this.pendingChunks.shift()) {
+        let buff: Buffer | string | undefined;
+        while ((buff = this.pendingChunks.shift()) !== undefined) {
+            if (typeof buff === 'string') {
+                const chars = Array.from(buff);
+                try {
+                    let char: string | undefined;
+                    while ((char = chars.shift()) !== undefined) {
+                        this.bn += Buffer.byteLength(char, 'utf-8');
+                        this.n += 1;
+                        yield char;
+                    }
+                } finally {
+                    if (chars.length) {
+                        this.pendingChunks.unshift(chars.join(''));
+                    }
+                }
+                continue;
+            }
             const chunk = Array.from(buff);
             try {
                 let byteScalar: number | undefined;
@@ -218,7 +254,15 @@ export class JSONParserStream extends Transform {
     constructor(public options?: JSONParserStreamOptions) {
         super({
             readableObjectMode: true,
+            // Keep strings as strings: they are text already and must not go through the byte decoder.
+            decodeStrings: false,
         });
+
+        if (this.options?.encoding) {
+            // Validate the label eagerly; TextDecoder throws a RangeError for unknown encodings.
+            new TextDecoder(this.options.encoding);
+            this.encoding = this.options.encoding;
+        }
 
         switch (this.options?.expectContaminated) {
             case 'object': {
@@ -250,29 +294,25 @@ export class JSONParserStream extends Transform {
         this.__reset();
     }
 
-    override _transform(chunk: any, encoding: BufferEncoding, callback: (error?: Error, data?: any) => void) {
-        if (encoding && encoding !== 'binary') {
-            this.encoding ??= encoding;
+    protected pushRaw(chunk: Buffer | string) {
+        const text = typeof chunk === 'string' ? chunk : this.rawDecoder.decode(chunk, { stream: true });
+        if (text) {
+            this.push({ event: 'raw', data: text });
         }
+    }
+
+    override _transform(chunk: any, _encoding: BufferEncoding, callback: (error?: Error, data?: any) => void) {
+        if (typeof chunk !== 'string' && !Buffer.isBuffer(chunk)) {
+            callback();
+            return;
+        }
+        this.pushRaw(chunk);
         if (!this.stateStack.length || this.error) {
-            if (typeof chunk === 'string') {
-                this.push({ event: 'raw', data: chunk });
-            } else if (Buffer.isBuffer(chunk)) {
-                const text = chunk.toString('utf8');
-                this.push({ event: 'raw', data: text });
-            }
             callback();
             return;
         }
 
-        if (typeof chunk === 'string') {
-            this.pendingChunks.push(Buffer.from(chunk, 'utf-8'));
-            this.push({ event: 'raw', data: chunk });
-        } else if (Buffer.isBuffer(chunk)) {
-            const text = chunk.toString(encoding);
-            this.pendingChunks.push(chunk);
-            this.push({ event: 'raw', data: text });
-        }
+        this.pendingChunks.push(chunk);
 
         try {
             this.routine();
@@ -283,6 +323,12 @@ export class JSONParserStream extends Transform {
     }
 
     override _flush(callback: (error?: Error, data?: any) => void) {
+        if (this.__rawDecoder) {
+            const rawTail = this.__rawDecoder.decode();
+            if (rawTail) {
+                this.push({ event: 'raw', data: rawTail });
+            }
+        }
         if (!this.stateStack.length) {
             this.push({ event: 'end' });
             this.push(null);
@@ -360,6 +406,13 @@ export class JSONParserStream extends Transform {
                     flawedImplementation = false;
                 }
 
+                if (this.error) {
+                    // A swallowed error ends parsing. Later chunks are already only echoed as raw,
+                    // so stopping here keeps the result independent of how the input was chunked.
+                    this.fwF = false;
+                    break outerLoop;
+                }
+
                 if (this.fwF) {
                     flawedImplementation = false;
                     this.fwF = false;
@@ -393,8 +446,8 @@ export class JSONParserStream extends Transform {
     }
     protected onUnexpectedEnd() {
         const err = this.everParsedAnything ?
-            new SyntaxError(`Unexpected end of input at position ${this.n} before encountering any valid JSON`) :
-            new SyntaxError(`Unexpected end of JSON input at position ${this.n}`);
+            new SyntaxError(`Unexpected end of JSON input at position ${this.n}`) :
+            new SyntaxError(`Unexpected end of input at position ${this.n} before encountering any valid JSON`);
         if (!(this.options?.swallowErrors || this.options?.expectAbruptTerminationOfInput)) {
             throw err;
         }
@@ -403,16 +456,42 @@ export class JSONParserStream extends Transform {
         }
     }
 
+    protected get isRootValueComplete() {
+        return this.stateStack.length === 1 &&
+            this.curStack.state === PARSE_STATE.EXPECT_VALUE &&
+            (this.pX !== SYM_NOT_SET || this.rX !== SYM_NOT_SET);
+    }
+
+    protected markEnd() {
+        if (this.n2 === undefined) {
+            this.n2 = this.n;
+            this.emit('n2', this.n2);
+        }
+    }
+
     protected onExpectValue() {
         const r = this.rX;
         if (r !== SYM_NOT_SET) {
-            if (this.stateStack.length > 1) {
-                this.pX = r;
+            this.pX = r;
+            if (this.stateStack.length > 1 || this.options?.expectContaminated) {
                 this.popStack();
+            } else {
+                // Root value complete. Stay on the stack so trailing content can be rejected.
+                this.markEnd();
             }
             return;
         }
         const c = this.iX;
+
+        if (this.stateStack.length === 1 && this.pX !== SYM_NOT_SET) {
+            if (WS_S.has(c)) {
+                this.forward();
+                return;
+            }
+            this.onUnexpectedToken(`Unexpected non-whitespace character after the top-level value`);
+            this.forward();
+            return;
+        }
 
 
         switch (c) {
@@ -580,12 +659,11 @@ export class JSONParserStream extends Transform {
         if (HEX_NUMBER_S.has(c) && this.cX.length < 1 + 4) {
             this.cX += c;
             this.forward();
-        }
-
-        if (this.cX.length === 1 + 4) {
-            this.pX = String.fromCharCode(parseInt(this.cX.slice(1), 16));
-            this.forward();
-            this.popStack();
+            if (this.cX.length === 1 + 4) {
+                // Surrogate pairs arrive as two escapes and are re-joined by the string's join('').
+                this.pX = String.fromCharCode(parseInt(this.cX.slice(1), 16));
+                this.popStack();
+            }
             return;
         }
 
@@ -613,7 +691,10 @@ export class JSONParserStream extends Transform {
         if (lastChar === '.' && !NUMBER_D_S.has(c)) {
             this.onUnexpectedToken('Unterminated fractional number');
         }
-        if (lastChar.toLowerCase() === 'e' && !NUMBER_D_S.has(c)) {
+        if (lastChar.toLowerCase() === 'e' && !NUMBER_D_S.has(c) && c !== '+' && c !== '-') {
+            this.onUnexpectedToken('Exponent part is missing a number');
+        }
+        if ((lastChar === '+' || (lastChar === '-' && this.cX.length > 1)) && !NUMBER_D_S.has(c)) {
             this.onUnexpectedToken('Exponent part is missing a number');
         }
         if ((this.cX === '0' || this.cX === '-0') && NUMBER_D_S.has(c)) {
@@ -639,6 +720,13 @@ export class JSONParserStream extends Transform {
                 }
                 break;
             }
+            case 'e':
+            case 'E': {
+                if (this.cX.includes('e') || this.cX.includes('E')) {
+                    this.onUnexpectedToken();
+                }
+                break;
+            }
             default: {
                 break;
             }
@@ -656,8 +744,11 @@ export class JSONParserStream extends Transform {
 
         this.pX = parseFloat(this.cX);
 
-        this.push({ event: 'text', data: { value: this.cX } });
-        this.push({ event: 'nodeEnd', data: { type: 'number', value: this.pX } });
+        // The current char terminates the number but is not part of it: end offsets point at the last digit.
+        const offset = this.n - 1;
+        const byteOffset = this.bn - Buffer.byteLength(c, 'utf-8');
+        this.push({ event: 'text', data: { value: this.cX }, offset, byteOffset } as any);
+        this.push({ event: 'nodeEnd', data: { type: 'number', value: this.pX }, offset, byteOffset } as any);
         this.popStack();
 
         return;
@@ -1055,14 +1146,41 @@ export class JSONParserStream extends Transform {
         return;
     }
 
+    // A top-level number has no closing character: complete it at end of input if it is well-formed.
+    protected finishTrailingNumber() {
+        if (this.error || this.stateStack.length !== 2) {
+            return;
+        }
+        const [root, top] = this.stateStack;
+        if (root.state !== PARSE_STATE.EXPECT_VALUE || top.state !== PARSE_STATE.EXPECT_NUMBER) {
+            return;
+        }
+        if (!COMPLETE_NUMBER_R.test(top.chunk)) {
+            return;
+        }
+        const v = parseFloat(top.chunk);
+        this.push({ event: 'text', data: { value: top.chunk } });
+        this.push({ event: 'nodeEnd', data: { type: 'number', value: v } });
+        this.stateStack.pop();
+        root.parsed = v;
+    }
+
     protected finishLingeringStack() {
+        this.finishTrailingNumber();
         if (!this.stateStack.length) {
+            return;
+        }
+        if (this.isRootValueComplete) {
+            this.markEnd();
+            this.stateStack.length = 0;
+
             return;
         }
         this.onUnexpectedEnd();
 
-        let rtn: any = undefined;
-        let lastState: PARSE_STATE | undefined = undefined;
+        // The top state may have just received a finished child value that it never got to consume.
+        let rtn: any = this.rX;
+        let lastState: PARSE_STATE | undefined = this.rX === SYM_NOT_SET ? undefined : this.rsX;
         const reversedStack = this.stateStack.reverse();
         for (const [i, curStack] of reversedStack.entries()) {
             const prevStack = reversedStack[i + 1];
@@ -1078,6 +1196,10 @@ export class JSONParserStream extends Transform {
                 case PARSE_STATE.EXPECT_OBJECT: {
                     switch (lastState) {
                         case PARSE_STATE.EXPECT_OBJECT_KEY: {
+                            if (typeof rtn !== 'string') {
+                                // No key was started (e.g. input ended right after '{' or ','): nothing to close.
+                                break;
+                            }
                             this.push({ event: 'nodeEnd', data: { type: 'objectKey', value: rtn } });
                             this.push({ event: 'nodeStart', data: { type: 'objectValue' } });
                             this.push({ event: 'nodeEnd', data: { type: 'objectValue', value: undefined } });
@@ -1086,7 +1208,7 @@ export class JSONParserStream extends Transform {
                         }
 
                         case PARSE_STATE.EXPECT_VALUE: {
-                            this.push({ event: 'nodeEnd', data: { type: 'objectValue', value: rtn || undefined } });
+                            this.push({ event: 'nodeEnd', data: { type: 'objectValue', value: rtn === SYM_NOT_SET ? undefined : rtn } });
                             this.push({ event: 'nodeEnd', data: { type: 'objectEntry' } });
                             break;
                         }
@@ -1101,7 +1223,7 @@ export class JSONParserStream extends Transform {
                     break;
                 }
                 case PARSE_STATE.EXPECT_ARRAY: {
-                    if (lastState && rtn) {
+                    if (lastState !== undefined && rtn !== SYM_NOT_SET) {
                         this.push({ event: 'nodeEnd', data: { type: 'arrayEntry', value: rtn } });
                     }
 
@@ -1258,9 +1380,9 @@ export class JSONAccumulation extends Transform {
         node.payload!.startByteOffset = offsetMeta.byteOffset;
         let ptr: typeof node | null = node.parent;
         while (ptr) {
-            node.payload ??= {} as any;
-            node.payload!.startOffset ??= offsetMeta.offset;
-            node.payload!.startByteOffset ??= offsetMeta.byteOffset;
+            ptr.payload ??= {} as any;
+            ptr.payload!.startOffset ??= offsetMeta.offset;
+            ptr.payload!.startByteOffset ??= offsetMeta.byteOffset;
             ptr = ptr.parent;
         }
     }
@@ -1369,6 +1491,13 @@ export class JSONAccumulation extends Transform {
                         }
                         this.writePtr('');
                         this.declareStartOffset({ offset: ev.offset + 1, byteOffset: ev.byteOffset + 1 });
+                        break;
+                    }
+                    case 'number':
+                    case 'true':
+                    case 'false':
+                    case 'null': {
+                        this.declareStartOffset(ev);
                         break;
                     }
 

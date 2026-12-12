@@ -99,7 +99,8 @@ export abstract class AsyncService extends EventEmitter {
                     _resolve(this);
                     this.removeListener('error', _reject);
                 });
-                this.dependencyReady().catch((err) => this.emit('error', err));
+                // Activates dependencies. Failures are init()'s to report: it awaits dependencyReady() if it cares.
+                this.dependencyReady().catch(() => 'swallow');
             });
 
             nextTickFunc(() => {
@@ -131,14 +132,14 @@ export abstract class AsyncService extends EventEmitter {
                     if (x.__status !== 'ready') {
                         // Someone crippled, try activation again
 
-                        return this.dependencyReady();
+                        return this.dependencyReady(timeoutMilliseconds);
                     }
                 }
 
                 clearTimeout(timer);
 
                 return r;
-            }).then(_resolve, _reject);
+            }).then(_resolve, _reject).finally(() => clearTimeout(timer));
         });
     }
 }

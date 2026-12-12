@@ -12,7 +12,7 @@ export abstract class AbstractSignalBus extends AsyncService {
 
     dispatch(event: string, ...args: any[]) {
         this.emit(`sig-${event}`, ...args);
-        const handlers = this.__prepare(event);
+        const handlers = [...this.__prepare(event)];
 
         const promises = handlers.map(async (x) => {
             try {
@@ -27,7 +27,7 @@ export abstract class AbstractSignalBus extends AsyncService {
 
     async dispatchSerial(event: string, ...args: any[]) {
         this.emit(`sig-${event}`, ...args);
-        const handlers = this.__prepare(event);
+        const handlers = [...this.__prepare(event)];
         const results: [null | unknown, null | unknown][] = [];
 
         for (const handler of handlers) {
@@ -43,7 +43,7 @@ export abstract class AbstractSignalBus extends AsyncService {
 
     async dispatchReverse(event: string, ...args: any[]) {
         this.emit(`sig-${event}`, ...args);
-        const handlers = this.__prepare(event);
+        const handlers = [...this.__prepare(event)];
 
         const promises = handlers.reverse().map(async (x) => {
             try {
@@ -58,7 +58,7 @@ export abstract class AbstractSignalBus extends AsyncService {
 
     async dispatchReverseSerial(event: string, ...args: any[]) {
         this.emit(`sig-${event}`, ...args);
-        const handlers = this.__prepare(event);
+        const handlers = [...this.__prepare(event)];
         const results: [null | unknown, null | unknown][] = [];
 
         for (const handler of handlers.reverse()) {

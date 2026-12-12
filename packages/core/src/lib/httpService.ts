@@ -4,7 +4,7 @@ import _ from 'lodash';
 import { EventEmitter } from 'events';
 import { stringify as formDataStringify } from 'querystring';
 
-import { Defer } from './defer';
+import { Defer, TimeoutError } from './defer';
 import { stringifyErrorLike } from '../utils/lang';
 
 import { Readable, isReadable } from 'stream';
@@ -132,7 +132,8 @@ export abstract class HTTPService<
         }
 
         const pString = params.toString();
-        const url = new URL(pString ? `${pathName}?${pString}` : pathName, this.baseUrl);
+        // Resolve against the origin: the base path is prefixed below, so resolving against baseUrl would apply it twice.
+        const url = new URL(pString ? `${pathName}?${pString}` : pathName, this.baseURL.origin);
 
         if (url.origin === this.baseURL.origin) {
             url.pathname = `${this.baseURL.pathname}${url.pathname}`.replace(/\/+/g, '/');
@@ -191,13 +192,13 @@ export abstract class HTTPService<
         const serial = this.counter++;
         const config = { ...options, url };
         this.emit('request', config, serial);
-        let timeoutTimer: ReturnType<typeof setTimeout>;
-        const timeoutDeferred = Defer();
+        // The timeout aborts the request through its signal: fetch, or the body read in progress, rejects with the reason.
+        let stopTimeout: (() => void) | undefined;
         if (options.timeout) {
-            timeoutTimer = setTimeout(() => {
-                (abortCtrl as any).abort(`Timeout of ${options.timeout}ms exceeded`);
-                timeoutDeferred.reject(new Error(`Timeout of ${options.timeout}ms exceeded`));
-            }, options.timeout);
+            const timeoutSignal = AbortSignal.timeout(options.timeout);
+            const onTimeout = () => abortCtrl.abort(new TimeoutError(`Timeout of ${options.timeout}ms exceeded`));
+            timeoutSignal.addEventListener('abort', onTimeout, { once: true });
+            stopTimeout = () => timeoutSignal.removeEventListener('abort', onTimeout);
         }
         fetch(url, options).then(
             async (r) => {
@@ -207,7 +208,7 @@ export abstract class HTTPService<
                 });
                 this.emit('response', r, serial);
                 try {
-                    const parsed = await Promise.race([this.__processResponse(options, r), timeoutDeferred.promise]);
+                    const parsed = await this.__processResponse(options, r);
                     Object.defineProperties(r, {
                         data: { value: parsed, writable: true },
                         parsed: { value: parsed, writable: true },
@@ -241,11 +242,7 @@ export abstract class HTTPService<
                 this.emit('exception', newErr, undefined, serial);
                 deferred.reject(newErr);
             }
-        ).finally(() => {
-            if (timeoutTimer) {
-                clearTimeout(timeoutTimer);
-            }
-        });
+        ).finally(() => stopTimeout?.());
 
         return deferred.promise as any;
     }
@@ -370,7 +367,9 @@ export abstract class HTTPService<
         options?: To
     ) {
         let thingToSend = binary;
-        if (isReadable(binary as any)) {
+        if (binary instanceof ReadableStream) {
+            thingToSend = binary;
+        } else if (isReadable(binary as any)) {
             thingToSend = Readable.toWeb(binary as Readable);
         } else if (Buffer.isBuffer(binary)) {
             thingToSend = new Blob([binary as Buffer<ArrayBuffer>]);
@@ -382,7 +381,8 @@ export abstract class HTTPService<
             'POST',
             uri,
             searchParams,
-            { body: thingToSend } as any,
+            // fetch requires duplex: 'half' for a stream body.
+            (thingToSend instanceof ReadableStream ? { body: thingToSend, duplex: 'half' } : { body: thingToSend }) as any,
             options
         );
     }
@@ -419,13 +419,12 @@ export abstract class HTTPService<
     }
     setupCookieEvents() {
         this.on('response', (resp, serial) => {
-            const setCookieHeader = resp.headers.get('set-cookie');
-            if (Array.isArray(setCookieHeader)) {
-                for (const x of setCookieHeader) {
-                    this.emit('set-cookie', x, resp, serial);
-                }
-            } else if (setCookieHeader) {
-                this.emit('set-cookie', setCookieHeader, resp, serial);
+            // get() joins multiple Set-Cookie headers with ', ', which can't be split safely (Expires contains a comma).
+            const setCookieHeaders: string[] = typeof resp.headers.getSetCookie === 'function' ?
+                resp.headers.getSetCookie() :
+                [resp.headers.get('set-cookie')].filter((x): x is string => Boolean(x));
+            for (const x of setCookieHeaders) {
+                this.emit('set-cookie', x, resp, serial);
             }
         });
     }

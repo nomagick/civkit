@@ -146,7 +146,9 @@ export abstract class AbstractSubProcess extends SubProcessRoutine {
             this.childProcess.stdout.once('end', () => {
                 this.childProcess!.stdout!.removeListener('data', stdoutListener);
                 if (this.stdoutTextChunks?.length) {
-                    this.emit('line', this.stdoutTextChunks.join(''), 'stdout');
+                    const tail = this.stdoutTextChunks.join('');
+                    this.stdoutTextChunks.length = 0;
+                    this.emit('line', tail, 'stdout');
                 }
             });
             if (this.options.pipeStdoutToFile) {
@@ -163,7 +165,9 @@ export abstract class AbstractSubProcess extends SubProcessRoutine {
             this.childProcess.stderr.once('end', () => {
                 this.childProcess!.stderr!.removeListener('data', stderrListener);
                 if (this.stderrTextChunks?.length) {
-                    this.emit('line', this.stderrTextChunks.join(''), 'stderr');
+                    const tail = this.stderrTextChunks.join('');
+                    this.stderrTextChunks.length = 0;
+                    this.emit('line', tail, 'stderr');
                 }
             });
             if (this.options.pipeStderrToFile) {
@@ -182,7 +186,8 @@ export abstract class AbstractSubProcess extends SubProcessRoutine {
     _flushLines() {
         if (this.stdoutTextChunks?.length) {
 
-            const lines = [...this.stdoutTextChunks].join('').split(/\r?\n/g);
+            const lines = this.stdoutTextChunks.join('').split(/\r?\n/g);
+            this.stdoutTextChunks.length = 0;
 
             lines.forEach((x) => {
                 this.emit('line', x, 'stdout');
@@ -191,7 +196,8 @@ export abstract class AbstractSubProcess extends SubProcessRoutine {
 
         if (this.stderrTextChunks?.length) {
 
-            const lines = [...this.stderrTextChunks].join('').split(/\r?\n/g);
+            const lines = this.stderrTextChunks.join('').split(/\r?\n/g);
+            this.stderrTextChunks.length = 0;
 
             lines.forEach((x) => {
                 this.emit('line', x, 'stderr');

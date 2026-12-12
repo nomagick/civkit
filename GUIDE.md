@@ -141,7 +141,7 @@ export class CrawlOptions extends Coercible {
 const opts = CrawlOptions.from(rawInput);    // throws CoercionError (→ ParamValidationError in RPC) on bad input
 ```
 
-What `@Prop` supports (`PropOptions`): `path` (input access path, string or symbol), `type` / `arrayOf` / `dictOf` (a constructor, a Coercible class, a `Set` or plain enum object for enum semantics, a zod schema — or an **array of these** for union types), `required`, `default`, `defaultFactory(obj)`, `nullable` / `memberNullable`, `validate(val, obj)` (return `boolean` or an `Error`; can be an array), `validateCollection`, `desc` / `markdown` / `deprecated` / `openapi` / `ext` (documentation metadata).
+What `@Prop` supports (`PropOptions`): `path` (input access path, string or symbol), `type` / `arrayOf` / `dictOf` (a constructor, a Coercible class, a `Set` or plain enum object for enum semantics, a zod schema — or an **array of these** for union types), `required`, `default`, `defaultFactory(obj)`, `nullable` / `memberNullable`, `validate(val, obj)` (truthy accepts; `false`/falsy, a returned `Error`, or a throw rejects; can be an array), `validateCollection`, `desc` / `markdown` / `deprecated` / `openapi` / `ext` (documentation metadata).
 
 Coercion is real coercion, not just validation: `Number('42')`, boolean-ish strings (`'true' / '1'`), epoch seconds vs. milliseconds for `Date`, single value → `[value]` for `arrayOf`, `Buffer.from`, nested Coercible classes via their own `.from`, zod schemas via `safeParse` (duck-typed — zod is never a hard dependency).
 

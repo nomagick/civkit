@@ -17,11 +17,28 @@ function _idOf(obj: object | Function) {
     return id;
 }
 
+/**
+ * Kept for compatibility. Loop iterations are no longer re-entered through the decorated method,
+ * but a trailing INNER_CALL_SYMBOL argument is still stripped.
+ */
 export const INNER_CALL_SYMBOL = Symbol('IndefiniteLoop Inner Call');
 
+interface LoopState {
+    deferred: Deferred<void>;
+    stopped: boolean;
+}
+
+/**
+ * Calling the decorated method starts `concurrency` loops, each calling the method again with the same
+ * arguments as soon as its previous call settles, until any call returns `terminator` (or throws / rejects).
+ *
+ * Returns a promise that resolves once the loop terminated, or rejects with the first error.
+ * Calls with the same `this` and arguments while a loop is running share that loop's promise.
+ * Synchronous methods yield to the event loop (setImmediate) between iterations.
+ */
 export function indefiniteLoop(concurrency: number = 1, terminator: any = null) {
-    const callParamResultMap = new Map<string, Deferred<any>>();
-    const callParamConcurrencyMap = new Map<string, number>();
+    const loops = new Map<string, LoopState>();
+    const workers = Math.max(1, Math.floor(concurrency));
 
     return function indefiniteLoopDecorator(_target: any, _propName: string | symbol, propDesc: PropertyDescriptor) {
 
@@ -32,17 +49,49 @@ export function indefiniteLoop(concurrency: number = 1, terminator: any = null) 
             throw new Error('Invalid use of indefiniteLoop decorator');
         }
 
-        function workerFunc(this: any, ...argv: any[]) {
-            let isInnerCall = true;
-            const lastParam = argv.pop();
-            if (lastParam !== INNER_CALL_SYMBOL) {
-                argv.push(lastParam);
-                isInnerCall = false;
+        function stop(hash: string, state: LoopState) {
+            state.stopped = true;
+            if (loops.get(hash) === state) {
+                loops.delete(hash);
+            }
+        }
+
+        async function runWorker(this: any, hash: string, state: LoopState, argv: any[]) {
+            try {
+                while (!state.stopped) {
+                    const r = func.apply(this, argv);
+                    const isThenable = typeof r?.then === 'function';
+                    const v = isThenable ? await r : r;
+                    if (state.stopped) {
+                        return;
+                    }
+                    if (v === terminator) {
+                        stop(hash, state);
+                        state.deferred.resolve();
+
+                        return;
+                    }
+                    if (!isThenable) {
+                        await new Promise((resolve) => setImmediate(resolve));
+                    }
+                }
+            } catch (err) {
+                if (state.stopped) {
+                    return;
+                }
+                stop(hash, state);
+                state.deferred.reject(err);
+            }
+        }
+
+        function loopFunc(this: any, ...argv: any[]) {
+            if (argv[argv.length - 1] === INNER_CALL_SYMBOL) {
+                argv.pop();
             }
 
-            const paramHash = objHashMd5B64Of(
+            const hash = objHashMd5B64Of(
                 [this, refObj, ...argv].map((x) => {
-                    if (typeof x === 'object' || typeof x === 'function') {
+                    if ((typeof x === 'object' && x !== null) || typeof x === 'function') {
                         return _idOf(x);
                     }
 
@@ -50,98 +99,23 @@ export function indefiniteLoop(concurrency: number = 1, terminator: any = null) 
                 })
             );
 
-            if (!isInnerCall && callParamResultMap.has(paramHash)) {
-                return callParamResultMap.get(paramHash)!.promise;
+            const running = loops.get(hash);
+            if (running) {
+                return running.deferred.promise;
             }
 
-            let quota = callParamConcurrencyMap.get(paramHash);
-            if (quota === undefined) {
-                quota = concurrency;
+            const state: LoopState = { deferred: Defer<void>(), stopped: false };
+            loops.set(hash, state);
+
+            // Each worker runs its first iteration synchronously, within this call.
+            for (let i = 0; i < workers && !state.stopped; i++) {
+                runWorker.call(this, hash, state, argv);
             }
 
-            if (quota <= 0) {
-                return;
-            }
-
-            quota -= 1;
-            callParamConcurrencyMap.set(paramHash, quota);
-
-            try {
-                const r = func.apply(this, argv);
-
-                // async function which returns a promise
-                if (r.then && ((typeof r.then) === 'function')) {
-                    r.catch((err: any) => {
-                        callParamConcurrencyMap.delete(paramHash);
-                        callParamResultMap.get(paramHash)?.reject(err);
-                        callParamResultMap.delete(paramHash);
-                    });
-                    do {
-                        r.then((r: any) => {
-                            if (r === terminator) {
-                                callParamConcurrencyMap.delete(paramHash);
-                                callParamResultMap.get(paramHash)?.resolve();
-                                callParamResultMap.delete(paramHash);
-
-                                return;
-                            }
-
-                            const curn = callParamConcurrencyMap.get(paramHash) || 0;
-                            callParamConcurrencyMap.set(paramHash, curn + 1);
-
-                            return workerFunc.apply(this, [...argv, INNER_CALL_SYMBOL]);
-                        }, (err: any) => {
-                            callParamConcurrencyMap.delete(paramHash);
-                            callParamResultMap.get(paramHash)?.reject(err);
-                            callParamResultMap.delete(paramHash);
-                        });
-
-                        quota -= 1;
-                    } while (quota > 0);
-
-                    if (!isInnerCall) {
-                        const deferred = Defer();
-                        callParamResultMap.set(paramHash, deferred);
-
-                        return deferred.promise;
-                    }
-
-                    return;
-                }
-
-                // synchronous function
-                if (!isInnerCall) {
-                    callParamResultMap.set(paramHash, Defer());
-                }
-
-                if (r === terminator) {
-                    callParamConcurrencyMap.delete(paramHash);
-                    callParamResultMap.get(paramHash)?.resolve();
-                    callParamResultMap.delete(paramHash);
-
-                    return callParamResultMap.get(paramHash)!.promise;
-                }
-                callParamConcurrencyMap.set(paramHash, quota + 1);
-
-                while (quota > 0) {
-                    setImmediate(workerFunc.bind(this), ...argv, INNER_CALL_SYMBOL);
-                    quota -= 1;
-                }
-
-
-                return callParamResultMap.get(paramHash)!.promise;
-            } catch (err) {
-                const resultPromise = callParamResultMap.get(paramHash)?.promise;
-                callParamConcurrencyMap.delete(paramHash);
-                callParamResultMap.get(paramHash)?.reject(err);
-                callParamResultMap.delete(paramHash);
-
-
-                return resultPromise;
-            }
+            return state.deferred.promise;
         }
 
-        propDesc.value = workerFunc;
+        propDesc.value = loopFunc;
 
         return propDesc;
     };

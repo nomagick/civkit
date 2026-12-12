@@ -250,6 +250,10 @@ export function marshalErrorLike(err: Error | { [k: string]: any; } | string | n
         r = (err as any).toJSON();
     } else {
         r = { ...err, name: err.name, message: err.message };
+        // A cause passed via `new Error(msg, { cause })` is non-enumerable, so the spread above misses it.
+        if (Object.prototype.hasOwnProperty.call(err, 'cause') && !('cause' in r)) {
+            r.cause = (err as any).cause;
+        }
     }
 
     if (r?.cause) {

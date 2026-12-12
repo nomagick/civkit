@@ -1,0 +1,17 @@
+{
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "rootDir": "${configDir}/packages",
+        "outDir": "${configDir}/build-test",
+        "tsBuildInfoFile": "${configDir}/build-test/.tsbuildinfo",
+        "composite": false,
+        "declaration": false,
+        "declarationMap": false
+    },
+    "include": [
+        "${configDir}/packages/*/tests"
+    ],
+    "references": [
+        { "path": "packages/core" }
+    ]
+}

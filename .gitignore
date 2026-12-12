@@ -13,4 +13,5 @@ thumbs.db
 .test*
 .vscode/
 packages/*/build/
+build-test/
 packages/*/LICENSE

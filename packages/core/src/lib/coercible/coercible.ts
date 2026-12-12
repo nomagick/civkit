@@ -220,7 +220,7 @@ export class CoercionError extends Error {
         this.reason = detail.reason;
         this.value = detail.value;
         this.types = detail.types;
-        this.error = detail.error;
+        this.error = detail.cause ?? detail.error;
         this.desc = detail.desc;
         this.hostName = detail.hostName;
         this.propName = detail.propName;
@@ -381,7 +381,19 @@ export function castToType(ensureTypes: any[], inputProp: any) {
             }
 
             default: {
-                if (inputProp instanceof typeShouldBe) {
+                let isInstance: boolean;
+                try {
+                    isInstance = inputProp instanceof typeShouldBe;
+                } catch (err) {
+                    // e.g. arrow functions, methods and async functions have no prototype; instanceof throws for object input.
+                    const typeName = typeof typeShouldBe === 'function' ?
+                        `function ${typeShouldBe.name || '<anonymous>'}` : String(typeShouldBe);
+                    throw new TypeError(
+                        `Invalid type ${typeName}: it is expected to be usable as the right-hand side of instanceof, but it is not.`,
+                        { cause: err }
+                    );
+                }
+                if (isInstance) {
                     val = inputProp;
 
                     break theLoop;
@@ -761,7 +773,7 @@ export function inputSingle<T>(
                     reason: `Type coercion failed [${typeNames.join('|')}].`,
                     path: makePropName(undefined, accessText, k),
                     hostName,
-                    propName: makePropName(undefined, accessText, k),
+                    propName: makePropName(undefined, propName, k),
                     value: v,
                     types: typeNames,
                     desc: config.desc,
@@ -935,6 +947,19 @@ export function inputSingle<T>(
                     desc: config.desc,
                     cause: err,
                     readableMessage: err.message,
+                });
+            }
+
+            if (result instanceof Error) {
+                throw new CoercionError({
+                    reason: `Rejected by validator '${describeAnonymousValidateFunction(validator)}': ${errorMessageOf(result)}.`,
+                    path: makePropNameArr(undefined, accessText),
+                    hostName,
+                    propName: makePropNameArr(undefined, propName),
+                    value: inputProp,
+                    validator: describeAnonymousValidateFunction(validator),
+                    desc: config.desc,
+                    cause: result,
                 });
             }
 
@@ -1142,8 +1167,8 @@ export function Also<T = any>(
                 writable: false,
             });
         } else if (!tgt.hasOwnProperty(COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL)) {
-            Object.defineProperty(tgt, COERCIBLE_OPTIONS_SYMBOL, {
-                value: Object.create(tgt[COERCIBLE_OPTIONS_SYMBOL]!),
+            Object.defineProperty(tgt, COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL, {
+                value: Object.create(tgt[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL]!),
                 configurable: true,
                 enumerable: false,
                 writable: false,

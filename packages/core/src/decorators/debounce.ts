@@ -49,15 +49,17 @@ export function debounce(waitMs: number = 1000, maxWait: number = Infinity) {
                 } as DebounceConf;
             }
             const conf: DebounceConf = this[debounceSymbol];
-            if (conf.timer && conf.deferred && conf.initAt && (Date.now() - conf.initAt <= maxWait)) {
-                resetTimer.call(this, conf, func, argv, waitMs);
+            if (conf.timer && conf.deferred && conf.initAt !== undefined) {
+                // Join the pending batch, but never let it fire later than initAt + maxWait.
+                const remaining = maxWait - (Date.now() - conf.initAt);
+                resetTimer.call(this, conf, func, argv, Math.max(0, Math.min(waitMs, remaining)));
 
                 return conf.deferred.promise;
             }
 
             conf.deferred = Defer();
             conf.initAt = Date.now();
-            resetTimer.call(this, conf, func, argv, waitMs);
+            resetTimer.call(this, conf, func, argv, Math.min(waitMs, maxWait));
 
             return conf.deferred.promise;
         }

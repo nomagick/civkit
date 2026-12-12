@@ -165,6 +165,14 @@ export function routedNestedProxy<T extends { [k: string]: any }>(
 
     const bareRoot = deproxy(target);
 
+    function isSameOrDescendantRoute(route: string, base: string) {
+        if (!base || route === base) {
+            return true;
+        }
+
+        return route.startsWith(`${base}.`) || route.startsWith(`${base}[`);
+    }
+
     function clearRoute(bareTgt: any, routeToClear: string) {
         const routeSet = routeTrack.get(bareTgt);
         if (!routeSet) {
@@ -172,11 +180,15 @@ export function routedNestedProxy<T extends { [k: string]: any }>(
         }
 
         for (const route of routeSet.values()) {
-            if (route.startsWith(routeToClear)) {
-                routeSet.delete(route);
-                const o = _.get(bareRoot, route);
-                if (o) {
-                    clearRoute(o, route);
+            if (!isSameOrDescendantRoute(route, routeToClear)) {
+                continue;
+            }
+            routeSet.delete(route);
+            // Walk the object itself: by now the path from the root may already lead to the new value, or nowhere.
+            for (const key of Object.getOwnPropertyNames(bareTgt)) {
+                const val = deproxy(safeGet(bareTgt, key));
+                if (isObject(val)) {
+                    clearRoute(val, routeJoin(bareTgt, route, key));
                 }
             }
         }
@@ -228,7 +240,7 @@ export function routedNestedProxy<T extends { [k: string]: any }>(
             deadRoutes.push(route);
         }
         for (const x of deadRoutes) {
-            clearRoute(tgt, x);
+            clearRoute(bareObj, x);
         }
         // if (!activeRoutes.length) {
         //     throw new TypeError('Unable to find valid route for active target');
@@ -295,18 +307,18 @@ export function routedNestedProxy<T extends { [k: string]: any }>(
             }
             if (result === undefined) {
                 if (typeof key === 'symbol') {
-                    bareTgt[key] = val;
+                    bareTgt[key] = bareVal;
 
                     return true;
                 }
 
-                bareTgt[key] = val;
+                bareTgt[key] = bareVal;
             }
             if (result === true && deproxy(safeGet(bareTgt, key, _receiver)) === orig) {
                 return true;
             }
         } else {
-            bareTgt[key] = val;
+            bareTgt[key] = bareVal;
         }
         if ((isPlainObject(bareVal) || isArray(bareVal)) && (typeof key === 'string') && routes.length) {
             if (orig === bareVal) {

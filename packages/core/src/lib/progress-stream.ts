@@ -60,8 +60,9 @@ export class ProgressStream extends Duplex {
         callback(null);
     }
 
-    override _final() {
+    override _final(callback: (error?: Error | null) => void) {
         this.push(null);
+        callback();
     }
 
     assertMayContinue(): true {

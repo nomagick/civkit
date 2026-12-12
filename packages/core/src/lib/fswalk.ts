@@ -121,7 +121,8 @@ export class FsWalk extends EventEmitter {
                 if (pathModule.isAbsolute(linkContentString)) {
                     theOtherEnd = linkContent;
                 } else {
-                    theOtherEnd = await fsp.realpath(pathModule.join(absPath, linkContent));
+                    // A relative target is relative to the directory containing the link.
+                    theOtherEnd = await fsp.realpath(pathModule.resolve(pathModule.dirname(absPath), linkContent));
                 }
                 if (this.depthFirst && acquiredResource) {
                     acquiredResource.release();
@@ -189,7 +190,8 @@ export class FsWalk extends EventEmitter {
                 if (pathModule.isAbsolute(linkContentString)) {
                     theOtherEnd = linkContent;
                 } else {
-                    theOtherEnd = await fsp.realpath(pathModule.join(absPath, linkContent));
+                    // A relative target is relative to the directory containing the link.
+                    theOtherEnd = await fsp.realpath(pathModule.resolve(pathModule.dirname(absPath), linkContent));
                 }
                 const downStream = this.iterWalk(theOtherEnd, relativePathStack, symlinkDepth - 1);
                 if (this.depthFirst) {

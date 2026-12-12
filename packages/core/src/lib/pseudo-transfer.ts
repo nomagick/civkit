@@ -37,6 +37,7 @@ export interface PseudoTransferProfile {
     oid?: string;
     constructorName?: string;
     oMethods?: string[];
+    callable?: boolean;
 }
 
 export interface PseudoTransferRequest {
@@ -171,10 +172,14 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
                 constructorName: input?.constructor?.name,
                 traits: topTraits,
                 oMethods: transferSettings?.imitateMethods,
+                callable: typeof input === 'function' || undefined,
             }
         ]);
+        const duplicates: [any, PseudoTransferProfile][] = [];
         for (const [path, val, mode, traits, imitateMethods] of deepVectorizeForTransfer(input, undefined, undefined, topTraits)) {
             if (traits === null) {
+                // Circular / duplicate reference: resolved below against its first occurrence.
+                duplicates.push([val, { path, mode, traits: [] }]);
                 continue;
             }
             profiles.push([
@@ -185,19 +190,35 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
                     constructorName: val?.constructor?.name,
                     traits,
                     oMethods: imitateMethods,
+                    callable: typeof val === 'function' || undefined,
                 }
             ]);
         }
 
+        const trackedProfiles = new Map<any, PseudoTransferProfile>();
         for (const [val, profile] of profiles) {
             if (
-                profile.constructorName === 'Function' ||
+                profile.callable ||
                 profile.traits?.length ||
                 profile.oMethods?.length ||
                 val?.[SYM_REMOTE_OBJECT]
             ) {
-                profile.oid = this.track(val);
+                const oid = this.track(val);
+                profile.oid = oid;
+                if (oid) {
+                    trackedProfiles.set(val, profile);
+                }
             }
+        }
+
+        // A tracked value reachable from more than one path: point every path at the same remote reference.
+        // The receiver expands whichever occurrence it meets first, so a duplicate carries the full profile.
+        for (const [val, { path, mode }] of duplicates) {
+            const first = trackedProfiles.get(val);
+            if (!first) {
+                continue;
+            }
+            profiles.push([val, { ...first, path, mode }]);
         }
 
         return profiles;
@@ -263,7 +284,7 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
                     };
                 }
             }
-            if (profile.constructorName === 'Function') {
+            if (profile.callable) {
                 if (!msgChannel) {
                     msgChannel = new MessageChannel();
                     remotePort.postMessage({
@@ -535,13 +556,23 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
         }
 
         const reversed = profiles.reverse();
+        const expandedByOid = new Map<string, any>();
         for (const profile of reversed) {
             const val = profile.path?.length ? _.get(transferred, profile.path) : transferred;
             if (!val) {
                 continue;
             }
 
-            const mapped = this.expandTransferred(remotePort, val, profile);
+            let mapped;
+            if (profile.oid && expandedByOid.has(profile.oid)) {
+                // Same remote object reached from another path: reuse it.
+                mapped = expandedByOid.get(profile.oid);
+            } else {
+                mapped = this.expandTransferred(remotePort, val, profile);
+                if (profile.oid) {
+                    expandedByOid.set(profile.oid, mapped);
+                }
+            }
 
             if (profile.oid) {
                 Reflect.set(mapped, SYM_REMOTE_OBJECT, profile.oid);
@@ -757,13 +788,46 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
     }
 
     protected customDeepClone(obj: any) {
-        return ['object', 'function'].includes(typeof obj) ? deepCloneAndExpose(obj, (v) => {
+        if (!['object', 'function'].includes(typeof obj)) {
+            return obj;
+        }
+        const db = new WeakMap();
+        const customizer = (v: any): any => {
             const thisType = typeof v;
-            if (this.isNativelyTransferable(v) !== undefined && thisType !== 'function') {
+            const nativelyTransferable = this.isNativelyTransferable(v);
+            if (nativelyTransferable === true) {
                 return v;
             }
-            const pseudoTransferableOptions = v?.[SYM_PSEUDO_TRANSFERABLE]?.();
+            const pseudoTransferableOptions: PseudoTransferableOptions | undefined = v?.[SYM_PSEUDO_TRANSFERABLE]?.();
             if (pseudoTransferableOptions?.marshall) {
+                return v;
+            }
+            if (pseudoTransferableOptions && thisType === 'object') {
+                // Copy only the own properties the type allows, exposed like plain objects;
+                // the profiles restore their descriptors on the other side.
+                const clone = Object.create(Object.getPrototypeOf(v) || null);
+                db.set(v, clone);
+                for (const [k, desc] of Object.entries(Object.getOwnPropertyDescriptors(v))) {
+                    if (!shouldCopyOwnProperty(pseudoTransferableOptions, k, desc)) {
+                        continue;
+                    }
+                    let val;
+                    try {
+                        val = Reflect.get(v, k);
+                    } catch (err) {
+                        val = null;
+                    }
+                    Object.defineProperty(clone, k, {
+                        value: deepCloneAndExpose(val, customizer, db),
+                        enumerable: true,
+                        writable: true,
+                        configurable: true,
+                    });
+                }
+
+                return clone;
+            }
+            if (nativelyTransferable === false && thisType !== 'function') {
                 return v;
             }
             if (thisType === 'function') {
@@ -773,7 +837,10 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
                 return v;
             }
 
-        }) : obj;
+            return undefined;
+        };
+
+        return deepCloneAndExpose(obj, customizer, db);
     }
 
     composeTransferable(obj: any) {
@@ -853,6 +920,26 @@ export abstract class AbstractPseudoTransfer extends AsyncService {
 
 }
 
+function shouldCopyOwnProperty(settings: PseudoTransferableOptions | undefined, name: string, desc: PropertyDescriptor) {
+    if (!settings) {
+        return true;
+    }
+    if (settings.copyOwnProperty === 'none') {
+        return false;
+    }
+    if (settings.ignoreOwnProperty?.includes(name)) {
+        return false;
+    }
+    if (settings.copyOwnProperty === 'enumerable') {
+        return Boolean(desc.enumerable);
+    }
+    if (Array.isArray(settings.copyOwnProperty)) {
+        return settings.copyOwnProperty.includes(name);
+    }
+
+    return true;
+}
+
 function getConfigMode(d: PropertyDescriptor) {
     return ((d.enumerable ? 1 << 2 : 0) | (d.writable ? 1 << 1 : 0) | (d.configurable ? 1 : 0)) as TransferMode;
 }
@@ -891,12 +978,7 @@ export function* deepVectorizeForTransfer(
         if (typeof name !== 'string') {
             continue;
         }
-        if (transferSettings?.ignoreOwnProperty?.includes(name)) {
-            continue;
-        }
-        if ((transferSettings?.copyOwnProperty === 'enumerable') && !descriptor.enumerable) {
-            continue;
-        } else if (Array.isArray(transferSettings?.copyOwnProperty) && !transferSettings!.copyOwnProperty.includes(name)) {
+        if (!shouldCopyOwnProperty(transferSettings, name, descriptor)) {
             continue;
         }
         let val;

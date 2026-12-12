@@ -3,6 +3,14 @@ import { LookupOptions, promises as pdns } from 'dns';
 import _ from 'lodash';
 import { isIPv4, isIPv6 } from 'net';
 
+function notFound(hostname: string) {
+    return Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), {
+        code: 'ENOTFOUND',
+        syscall: 'getaddrinfo',
+        hostname,
+    }) as NodeJS.ErrnoException;
+}
+
 export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: string | string[] }, servers?: string[], timeout?: number }) {
 
     const resolver = new pdns.Resolver({ timeout: options.timeout });
@@ -23,7 +31,7 @@ export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: strin
                             v4Hosts.set(k, [x]);
                         }
                     } else if (isIPv6(x)) {
-                        const s = v4Hosts.get(k);
+                        const s = v6Hosts.get(k);
                         if (s) {
                             s.push(x);
                         } else {
@@ -59,6 +67,9 @@ export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: strin
                 case 4: {
                     if (!v4Hosts.has(hostname)) {
                         const results = await resolver.resolve4(hostname, { ttl: true });
+                        if (!results.length) {
+                            return callback(notFound(hostname));
+                        }
 
                         const ttl = _.min(_.map(results, 'ttl')) || 5;
                         const addresses = _.map(results, 'address');
@@ -94,6 +105,9 @@ export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: strin
 
                     if (!v6Hosts.has(hostname)) {
                         const results = await resolver.resolve6(hostname, { ttl: true });
+                        if (!results.length) {
+                            return callback(notFound(hostname));
+                        }
 
                         const ttl = _.min(_.map(results, 'ttl')) || 5;
                         const addresses = _.map(results, 'address');
@@ -148,16 +162,17 @@ export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: strin
                         return callback(null, addresses[0].address, addresses[0].family);
                     }
 
-                    const rp4 = resolver.resolve4(hostname, { ttl: true }).then((r) => { addresses.push(...r.map((x) => ({ address: x, family: 4 }))); return r; });
-                    const rp6 = resolver.resolve6(hostname, { ttl: true }).then((r) => { addresses.push(...r.map((x) => ({ address: x, family: 6 }))); return r; });
+                    const [results4, results6] = await Promise.allSettled([
+                        resolver.resolve4(hostname, { ttl: true }),
+                        resolver.resolve6(hostname, { ttl: true }),
+                    ]);
 
-                    const [results4, results6] = await Promise.allSettled([rp4, rp6]);
-
-                    if (!(results4.status === 'fulfilled' && results6.status === 'fulfilled')) {
-                        return callback((results4 as PromiseRejectedResult).reason);
+                    // An IPv4-only or IPv6-only host fails one of the two queries; only fail when both do.
+                    if (results4.status === 'rejected' && results6.status === 'rejected') {
+                        return callback(results4.reason);
                     }
 
-                    if (results4.status === 'fulfilled') {
+                    if (results4.status === 'fulfilled' && results4.value.length) {
                         const ttl4 = _.min(_.map(results4.value, 'ttl')) || 5;
                         const addresses4 = _.map(results4.value, 'address');
 
@@ -166,9 +181,11 @@ export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: strin
                         setTimeout(() => {
                             v4Hosts.delete(hostname);
                         }, ttl4 * 1000).unref();
+
+                        addresses.push(...addresses4.map((x) => ({ address: x, family: 4 })));
                     }
 
-                    if (results6.status === 'fulfilled') {
+                    if (results6.status === 'fulfilled' && results6.value.length) {
                         const ttl6 = _.min(_.map(results6.value, 'ttl')) || 5;
                         const addresses6 = _.map(results6.value, 'address');
 
@@ -177,6 +194,12 @@ export function makeCustomDNSResolveFunc(options: { hosts?: { [k: string]: strin
                         setTimeout(() => {
                             v6Hosts.delete(hostname);
                         }, ttl6 * 1000).unref();
+
+                        addresses.push(...addresses6.map((x) => ({ address: x, family: 6 })));
+                    }
+
+                    if (!addresses.length) {
+                        return callback(notFound(hostname));
                     }
 
                     if (options?.verbatim === false) {

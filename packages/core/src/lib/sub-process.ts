@@ -77,7 +77,9 @@ export class SubProcessRoutine extends EventEmitter {
             throw new Error('Overlapping process start');
         }
         // Note that spawnOptions is shallow cloned to avoid `env` being set to the object.
-        this.childProcess = spawn(this.cmd, this.args, { ...this.spawnOptions } as SpawnOptions);
+        // `timeout` is handled below: passed to spawn, Node's own timer would kill with SIGTERM before ours.
+        const { timeout: _timeout, ...nodeSpawnOptions } = this.spawnOptions || {};
+        this.childProcess = spawn(this.cmd, this.args, nodeSpawnOptions as SpawnOptions);
         this.currentState = 'pending';
         this.emit('start', {
             cmd: this.cmd,
@@ -86,11 +88,9 @@ export class SubProcessRoutine extends EventEmitter {
             pid: this.pid
         });
 
-        let timeOutHandle: any;
+        let stopTimeout: (() => void) | undefined;
         const onExit = () => {
-            if (timeOutHandle) {
-                clearTimeout(timeOutHandle);
-            }
+            stopTimeout?.();
         };
         const onClose = (code: number, signal: string) => {
             if (code === 0) {
@@ -136,9 +136,7 @@ export class SubProcessRoutine extends EventEmitter {
             this.returnValue = err;
             this.childProcess!.removeListener('exit', onExit);
             this.childProcess!.removeListener('close', onClose);
-            if (timeOutHandle) {
-                clearTimeout(timeOutHandle);
-            }
+            stopTimeout?.();
             this.terminate();
 
             this.deferred.reject(err);
@@ -154,12 +152,14 @@ export class SubProcessRoutine extends EventEmitter {
         });
         if (this.spawnOptions && this.spawnOptions.timeout) {
             this.timeout = this.spawnOptions.timeout;
-            timeOutHandle = setTimeout(() => {
+            const timeoutSignal = AbortSignal.timeout(this.spawnOptions.timeout);
+            const onTimeout = () => {
                 if (this.currentState === 'pending') {
                     this.terminate(this.spawnOptions!.killSignal || 'SIGKILL');
                 }
-                timeOutHandle = null;
-            }, this.spawnOptions.timeout);
+            };
+            timeoutSignal.addEventListener('abort', onTimeout, { once: true });
+            stopTimeout = () => timeoutSignal.removeEventListener('abort', onTimeout);
         }
         this.startedOn = Date.now();
     }

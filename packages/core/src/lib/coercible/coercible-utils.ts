@@ -3,6 +3,7 @@ import {
     AdditionalPropOptions, Also, Coercible, CoercibleMetaClass,
     COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL, COERCIBLE_OPTIONS_SYMBOL,
     AutoConstructor, castToType, Constructor, Prop, PropOptions, __patchTypesEnumToSet, InternalAdditionalPropOptions,
+    CoercionError, NOT_RESOLVED,
 } from './coercible';
 import { chainEntriesDesc, chainEntriesSimple, isPrimitiveType, reverseObjectKeys } from '../../utils/lang';
 
@@ -330,6 +331,18 @@ export function Literal<T extends Record<string | symbol, Constructor<any> | obj
     return AnonCls as any;
 }
 
+// castToType() returns NOT_RESOLVED (instead of throwing) when no type matches and none threw.
+function throwUnresolved(types: any[], value: any, path?: string): never {
+    const typeNames = types.map((t: any) => (t?.name ? t.name : t).toString());
+    throw new CoercionError({
+        reason: `Type coercion failed [${typeNames.join('|')}].`,
+        path,
+        propName: path,
+        value,
+        types: typeNames,
+    });
+}
+
 export function ArrayOf<P extends (Constructor<any> | object)[]>(...classes: P): Constructor<
     Array<typeof classes[number] extends Constructor<infer P> ? P : typeof classes[number]>>
     & (typeof CoercibleMetaClass) & {
@@ -340,6 +353,14 @@ export function ArrayOf<P extends (Constructor<any> | object)[]>(...classes: P):
     }
 
     const patchedClasses = __patchTypesEnumToSet(classes);
+    const castMember = (x: any, i: number) => {
+        const r = castToType(patchedClasses, x);
+        if (r === NOT_RESOLVED) {
+            throwUnresolved(patchedClasses, x, `[${i}]`);
+        }
+
+        return r;
+    };
 
     @Also({ arrayOf: classes })
     class ArrayClass extends Coercible {
@@ -353,12 +374,12 @@ export function ArrayOf<P extends (Constructor<any> | object)[]>(...classes: P):
         static override from(input: any) {
             if (input?.[Symbol.iterator]) {
                 if (typeof input === 'string') {
-                    return [castToType(patchedClasses, input)];
+                    return [castMember(input, 0)];
                 }
-                return Array.from(input).map((x) => castToType(patchedClasses, x));
+                return Array.from(input).map(castMember);
             }
 
-            return [castToType(patchedClasses, input)];
+            return [castMember(input, 0)];
         }
     }
 
@@ -406,7 +427,12 @@ export function AnyOf<T extends Constructor<any>[]>(...classes: T): Constructor<
     class AnyOfClass extends Coercible {
         @AutoConstructor
         static override from(input: any) {
-            return castToType(patchedClasses, input);
+            const r = castToType(patchedClasses, input);
+            if (r === NOT_RESOLVED) {
+                throwUnresolved(patchedClasses, input);
+            }
+
+            return r;
         }
     }
 
