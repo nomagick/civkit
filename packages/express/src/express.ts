@@ -62,12 +62,26 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
     _hack_block_unauthorized_send = false;
 
     expressMiddlewares = [
-        express.json({ limit: this._BODY_PARSER_LIMIT }),
-        express.urlencoded({ extended: true, limit: this._BODY_PARSER_LIMIT }),
+        this.__jsonParser.bind(this),
+        this.__urlencodedParser.bind(this),
         this.__CORSAllowAllMiddleware.bind(this),
         this.__multiParse.bind(this),
         this.__basicErrorHandler.bind(this),
     ];
+
+    protected __jsonParserInstance?: express.RequestHandler;
+    protected __urlencodedParserInstance?: express.RequestHandler;
+    // Built on first use, so that subclass overrides of _BODY_PARSER_LIMIT apply.
+    protected __jsonParser(req: express.Request, res: express.Response, next: express.NextFunction) {
+        this.__jsonParserInstance ??= express.json({ limit: this._BODY_PARSER_LIMIT });
+
+        return this.__jsonParserInstance(req, res, next);
+    }
+    protected __urlencodedParser(req: express.Request, res: express.Response, next: express.NextFunction) {
+        this.__urlencodedParserInstance ??= express.urlencoded({ extended: true, limit: this._BODY_PARSER_LIMIT });
+
+        return this.__urlencodedParserInstance(req, res, next);
+    }
 
     protected __routerRegister(router: express.Router, url: string, methods: string[], controller: express.RequestHandler) {
         const normalMiddlewares = [];
@@ -220,7 +234,7 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
             expressRouter,
             openapiJsonPath, ['get'],
             (req, res) => {
-                const baseURL = new URL(req.url);
+                const baseURL = new URL(req.originalUrl, `${req.protocol}://${req.get('host')}`);
                 baseURL.pathname = baseURL.pathname.replace(new RegExp(`${openapiJsonPath}$`, 'i'), '').replace(/\/+$/g, '');
                 baseURL.search = '';
                 const content = this.openAPIManager.createOpenAPIObject(baseURL.toString(), {
@@ -413,6 +427,11 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
                     this.logger.warn(`Stacktrace: \n`, err?.stack);
                 }
                 done = true;
+                if (!res.headersSent) {
+                    const tpm = err instanceof ApplicationError ? extractTransferProtocolMeta(err) : undefined;
+                    res.statusCode = tpm?.code || 500;
+                    res.setHeader('Content-Type', 'application/json');
+                }
                 res.end(`${JSON.stringify(marshalErrorLike(err))}`);
             }
         };
@@ -583,7 +602,12 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
 
         req.pipe(boy);
 
-        await deferred.promise;
+        try {
+            await deferred.promise;
+        } catch (err) {
+            // Express 4 ignores rejected middleware promises: hand the error over.
+            return next(err);
+        }
 
         try {
             return next();
@@ -628,7 +652,10 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
 
         try {
             await cachedFile.ready;
-
+        } catch (err) {
+            return next(err);
+        }
+        try {
             return next();
         } finally {
             res.once('close', () => {
@@ -658,6 +685,7 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
         res.set('Access-Control-Allow-Credentials', 'true');
 
         res.statusCode = 200;
+        res.end();
 
         return;
     }
@@ -822,15 +850,18 @@ export abstract class ExpressServer extends AsyncService {
 
     async _init() {
         await this.dependencyReady();
-        this.logger.info(`Server starting at ${os.hostname()}(${process.pid}) ${os.platform()}_${os.release()}_${os.arch()} ${process.title}_${process.version}`);
+        // init() runs again when a crippled server revives: set up routes and the server only once.
+        if (!this.httpServer) {
+            this.logger.info(`Server starting at ${os.hostname()}(${process.pid}) ${os.platform()}_${os.release()}_${os.arch()} ${process.title}_${process.version}`);
 
-        this.featureSelect();
+            this.featureSelect();
 
-        this.expressApp.use(this.expressRootRouter);
+            this.expressApp.use(this.expressRootRouter);
 
-        this.logger.info('Server dependency ready');
+            this.logger.info('Server dependency ready');
 
-        this.httpServer = http.createServer(this.expressApp);
+            this.httpServer = http.createServer(this.expressApp);
+        }
 
         this.emit('ready');
     }
@@ -858,7 +889,7 @@ export abstract class ExpressServer extends AsyncService {
     abstract registerRoutes(): void;
 
     @runOnce()
-    registerOpenAPIDocsRoutes(url: string = 'docs', openapiUrl: string = '/openapi.json') {
+    registerOpenAPIDocsRoutes(url: string = '/docs', openapiUrl: string = '/openapi.json') {
         this.expressRootRouter.get(url, (req, res) => {
             const content = `<!DOCTYPE html>
 <html>

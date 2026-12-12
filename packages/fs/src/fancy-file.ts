@@ -243,12 +243,13 @@ export class FancyFile {
             return this._fromLocalFile(fileURLToPath(a), b);
         } else if (a instanceof URL && a.protocol === 'data:') {
             const data = a.toString().slice(a.protocol.length);
-            const [mediaType, rest] = data.split(';');
-            const [base64, dataStr] = rest.split(',');
-            if (base64 !== 'base64') {
+            const commaIdx = data.indexOf(',');
+            const params = data.slice(0, commaIdx < 0 ? data.length : commaIdx).split(';');
+            if (commaIdx < 0 || params.length < 2 || params.pop() !== 'base64') {
                 throw new Error('Data URL must be base64 encoded.');
             }
-            const buff = Buffer.from(dataStr, 'base64');
+            const mediaType = params.join(';');
+            const buff = Buffer.from(data.slice(commaIdx + 1), 'base64');
 
             return this._fromBuffer(buff, b, { size: buff.byteLength, mimeType: mediaType });
         } else if (a instanceof Buffer) {
@@ -258,7 +259,7 @@ export class FancyFile {
         } else if (a instanceof Blob) {
             return this._fromStream(Readable.fromWeb(a.stream()), b, { mimeType: a.type, size: a.size, ...c });
         } else if (isTypedArray(a)) {
-            return this._fromBuffer(Buffer.from(a.buffer), b);
+            return this._fromBuffer(Buffer.from(a.buffer, a.byteOffset, a.byteLength), b);
         } else if (a instanceof ArrayBuffer || a instanceof SharedArrayBuffer) {
             return this._fromBuffer(Buffer.from(a), b);
         } else if (typeof a.pipe === 'function') {

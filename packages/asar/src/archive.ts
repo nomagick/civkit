@@ -1,5 +1,6 @@
 import { EventEmitter } from "events";
 import path from 'path';
+import { Readable } from 'stream';
 
 import type tFSp from 'fs/promises';
 
@@ -308,6 +309,9 @@ export class SynchronousAsarArchive extends EventEmitter {
         }
 
         if (ptr?.link) {
+            if (depth <= 0) {
+                return;
+            }
             ptr = this.seekFNode(ptr.link, depth - 1);
         }
 
@@ -336,10 +340,12 @@ export class SynchronousAsarArchive extends EventEmitter {
 
         const contentBuff = Buffer.allocUnsafe(fsize);
 
-        const numericOffset = BigInt(fnode.offset);
-
         const fd = fs.openSync(this.fpath, 'rs');
-        fs.readSync(fd, contentBuff, 0, fsize, numericOffset + BigInt(this.bodyOffset!));
+        try {
+            fs.readSync(fd, contentBuff, 0, fsize, this.bodyOffset + Number(fnode.offset));
+        } finally {
+            fs.closeSync(fd);
+        }
 
         return contentBuff;
     }
@@ -363,33 +369,38 @@ export class SynchronousAsarArchive extends EventEmitter {
         // const fsize = parseInt(fnode.size, 10);
         const fsize = fnode.size;
 
-        const numericOffset = BigInt(fnode.offset);
+        const base = this.bodyOffset + Number(fnode.offset);
 
         const createReadStreamOptions: any = {};
 
         if (typeof options === 'string') {
-            createReadStreamOptions.mode = options;
+            createReadStreamOptions.encoding = options;
         } else if (typeof options === 'object' && options) {
             Object.assign(createReadStreamOptions, options);
         }
 
-        const equivalentStart = numericOffset + BigInt(this.bodyOffset + (createReadStreamOptions?.start || 0));
-        const equivalentEnd = numericOffset + BigInt(this.bodyOffset + fsize - 1 + (createReadStreamOptions?.end || 0));
+        const equivalentStart = base + (createReadStreamOptions.start ?? 0);
+        const equivalentEnd = base + Math.min(createReadStreamOptions.end ?? fsize - 1, fsize - 1);
 
         createReadStreamOptions.start = equivalentStart;
         createReadStreamOptions.end = equivalentEnd;
 
-        if (createReadStreamOptions.flags && createReadStreamOptions.flags !== 'r' && createReadStreamOptions.flags !== 'rs') {
+        const writeFlags = createReadStreamOptions.flags && createReadStreamOptions.flags !== 'r' && createReadStreamOptions.flags !== 'rs';
+        if (writeFlags) {
             createReadStreamOptions.flags = 'r';
-            const stream = fs.createReadStream(this.fpath, createReadStreamOptions);
+        }
+
+        const stream: Readable = equivalentEnd < equivalentStart ?
+            Readable.from([]) :
+            fs.createReadStream(this.fpath, createReadStreamOptions);
+
+        if (writeFlags) {
             process.nextTick(() => {
                 stream.destroy(createError(ASAR_ERROR.READ_ONLY, { asarPath: this.fpath, filePath: `${npath}` }));
             });
-
-            return stream;
         }
 
-        return fs.createReadStream(this.fpath, createReadStreamOptions);
+        return stream;
     }
 
     *iterNodes(ptr = this.header, pathStack: string[] = []): Generator<{
@@ -412,7 +423,7 @@ export class SynchronousAsarArchive extends EventEmitter {
                     continue;
                 }
 
-                if ((node as FileMetadata).size) {
+                if ((node as FileMetadata).size !== undefined) {
                     yield { node, path: path.join(...pathStack, name), isDir: false, isLink: false, isFile: true };
                     continue;
                 }
@@ -454,32 +465,33 @@ export class SynchronousAsarArchive extends EventEmitter {
     }
 
     async unpack(targetRoot: string = `${this.fpath}.unpacked`, all: boolean = false) {
-        for (const { node, path, isDir, isFile, isLink } of this.iterNodes(this.header, [targetRoot])) {
+        for (const { node, path: targetPath, isDir, isFile, isLink } of this.iterNodes(this.header, [targetRoot])) {
             if (!all && !node.unpacked) {
                 continue;
             }
 
             if (isDir) {
-                fs.mkdirSync(path, { recursive: true });
+                fs.mkdirSync(targetPath, { recursive: true });
                 continue;
             }
+            fs.mkdirSync(path.dirname(targetPath), { recursive: true });
             if (isLink) {
                 if (process.platform === 'win32') {
                     // Windows sucks. Making Symlink defaults to requires admin privilidge.
                     // So deref links here.
-                    const targetNode = this.seekFNode((node as LinkMetadata).link, 0);
-                    if (targetNode) {
-                        this.buffedWrite(path, node as FileMetadata);
+                    const targetNode = this.seekFNode((node as LinkMetadata).link);
+                    if (targetNode && (targetNode as FileMetadata).size !== undefined) {
+                        this.buffedWrite(targetPath, targetNode as FileMetadata);
                     }
 
                     continue;
                 }
 
-                fs.symlinkSync((node as LinkMetadata).link, path);
+                fs.symlinkSync((node as LinkMetadata).link, targetPath);
                 continue;
             }
             if (isFile) {
-                this.buffedWrite(path, node as FileMetadata);
+                this.buffedWrite(targetPath, node as FileMetadata);
                 continue;
             }
         }
@@ -585,6 +597,9 @@ export class AsarArchive extends EventEmitter {
         }
 
         if (ptr?.link) {
+            if (depth <= 0) {
+                return;
+            }
             ptr = this.seekFNode(ptr.link, depth - 1);
         }
 
@@ -613,10 +628,12 @@ export class AsarArchive extends EventEmitter {
 
         const contentBuff = Buffer.allocUnsafe(fsize);
 
-        const numericOffset = BigInt(fnode.offset);
-
-        const fd = await fsp.open(this.fpath, 'r');
-        fd.read(contentBuff, 0, fsize, numericOffset + BigInt(this.bodyOffset!) as any);
+        const fh = await fsp.open(this.fpath, 'r');
+        try {
+            await fh.read(contentBuff, 0, fsize, this.bodyOffset + Number(fnode.offset));
+        } finally {
+            await fh.close();
+        }
 
         return contentBuff;
     }
@@ -640,33 +657,38 @@ export class AsarArchive extends EventEmitter {
         // const fsize = parseInt(fnode.size, 10);
         const fsize = fnode.size;
 
-        const numericOffset = BigInt(fnode.offset);
+        const base = this.bodyOffset + Number(fnode.offset);
 
         const createReadStreamOptions: any = {};
 
         if (typeof options === 'string') {
-            createReadStreamOptions.mode = options;
+            createReadStreamOptions.encoding = options;
         } else if (typeof options === 'object' && options) {
             Object.assign(createReadStreamOptions, options);
         }
 
-        const equivalentStart = numericOffset + BigInt(this.bodyOffset + (createReadStreamOptions?.start || 0));
-        const equivalentEnd = numericOffset + BigInt(this.bodyOffset + fsize - 1 + (createReadStreamOptions?.end || 0));
+        const equivalentStart = base + (createReadStreamOptions.start ?? 0);
+        const equivalentEnd = base + Math.min(createReadStreamOptions.end ?? fsize - 1, fsize - 1);
 
         createReadStreamOptions.start = equivalentStart;
         createReadStreamOptions.end = equivalentEnd;
 
-        if (createReadStreamOptions.flags && createReadStreamOptions.flags !== 'r' && createReadStreamOptions.flags !== 'rs') {
+        const writeFlags = createReadStreamOptions.flags && createReadStreamOptions.flags !== 'r' && createReadStreamOptions.flags !== 'rs';
+        if (writeFlags) {
             createReadStreamOptions.flags = 'r';
-            const stream = fs.createReadStream(this.fpath, createReadStreamOptions);
+        }
+
+        const stream: Readable = equivalentEnd < equivalentStart ?
+            Readable.from([]) :
+            fs.createReadStream(this.fpath, createReadStreamOptions);
+
+        if (writeFlags) {
             process.nextTick(() => {
                 stream.destroy(createError(ASAR_ERROR.READ_ONLY, { asarPath: this.fpath, filePath: `${npath}` }));
             });
-
-            return stream;
         }
 
-        return fs.createReadStream(this.fpath, createReadStreamOptions);
+        return stream;
     }
 
     protected async ensureSourceFd() {

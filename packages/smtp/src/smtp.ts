@@ -46,7 +46,7 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
             const taConfig = this.config.mta;
 
             if (taConfig) {
-                this.useTA(taConfig);
+                await this.useTA(taConfig);
             }
         }
 
@@ -91,7 +91,8 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
                 requireTLS: taConfig.startTls,
                 tls: {
                     rejectUnauthorized: true,
-                    ...taConfig.tls
+                    ...taConfig.tls,
+                    ...(taConfig.ca ? { ca: taConfig.ca } : {}),
                 },
                 auth: {
                     user: taConfig.user,
@@ -106,11 +107,6 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
                 logger: this.config?.debug ? this.logger.child({ service: `${this.constructor.name} MTA:${taConfig.host}` }) : undefined,
                 ca: ''
             };
-            if (taConfig.ca) {
-                opts.tls = {
-                    ca: taConfig.ca,
-                };
-            }
             this.TATransport = nodemailer.createTransport(opts);
             await this.TATransport.verify();
         }
@@ -122,9 +118,9 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
         let address = typeof input === 'string' ? input : input.address;
         let displayName = typeof input === 'string' ? undefined : input.name;
         if (typeof input == 'string') {
-            const match = input.match(/^(.+)\s*<(.+)>$/);
+            const match = input.match(/^(.*?)\s*<(.+)>$/);
             if (match) {
-                displayName = match[1];
+                displayName = match[1] || undefined;
                 address = match[2];
             }
         }
@@ -224,6 +220,11 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
                     this.transportCache.delete(domain);
                 }
             });
+        }, () => {
+            // The caller gets the rejection; don't cache it, so the next call tries again.
+            if (this.transportCache.get(domain) === deferred.promise) {
+                this.transportCache.delete(domain);
+            }
         });
 
         return deferred.promise;

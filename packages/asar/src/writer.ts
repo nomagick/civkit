@@ -136,6 +136,8 @@ export class AsarArchiveWriter extends AsarArchive {
         const unpackedGlobObjs = unpackedGlobs.map((x) => new minimatch.Minimatch(x));
 
         const walker = new FsWalk(fpath, { followSymlink: false, depthFirst: true });
+        // FsWalk yields real paths, so links must be made relative to the real root.
+        const realRoot = await fsp.realpath(fpath);
 
         const fileHandler = async (file: WalkEntity) => {
             this.scanned += 1;
@@ -169,7 +171,7 @@ export class AsarArchiveWriter extends AsarArchive {
             }
 
             try {
-                const node = await this.putFileByPath(file.relativePath as string, file.path as string, file.stats, fpath);
+                const node = await this.putFileByPath(file.relativePath as string, file.path as string, file.stats, realRoot);
                 if (unpack) {
                     node.unpacked = true;
                 }

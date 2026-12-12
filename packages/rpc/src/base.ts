@@ -97,7 +97,7 @@ export async function rpcExportDeep(sth: any, stackDepth = 0): Promise<any> {
         if (Object.getPrototypeOf(sth) !== Array.prototype) {
             // Attempted array
             const r: any = Object.create(sth);
-            const chunks = await Promise.all(sth.map(async ([v, idx]) => [idx, await rpcExport(v)]));
+            const chunks = await Promise.all(sth.map(async (v, idx) => [idx, await rpcExport(v, stackDepth)]));
             for (const [k, v] of chunks) {
                 r[k] = v;
             }
@@ -349,6 +349,10 @@ export class IntegrityEnvelope extends RPCEnvelope {
 
         if (err === draft) {
             draft = marshalErrorLike(err);
+        }
+
+        if (typeof draft !== 'object' || draft === null) {
+            draft = { message: `${draft}` };
         }
 
         if (!(draft.code && draft.status && draft.message)) {

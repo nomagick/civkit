@@ -41,11 +41,18 @@ export abstract class AbstractScheduleService extends AsyncService {
 
         this.logger.info(`Scheduling ${name}: ${schedule}`, { name, schedule });
 
-        const job = nodeSchedule.scheduleJob(name, schedule, func);
-
         if (this.jobs.has(name)) {
             this.logger.error(`Job name conflict: ${name}`, { name });
             throw new Error(`Job name conflict: ${name}`);
+        }
+
+        const job = nodeSchedule.scheduleJob(name, schedule, func);
+
+        if (!job) {
+            // node-schedule returns null for rules without any future invocation, e.g. a past Date.
+            this.logger.warn(`Scheduled job would never run: ${name}`, { name, schedule });
+
+            return undefined;
         }
 
         this.jobs.set(name, job);

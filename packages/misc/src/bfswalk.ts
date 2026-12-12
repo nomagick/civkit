@@ -19,7 +19,9 @@ export class BFsWalk extends EventEmitter {
 
     static walk(fpath: string, options?: BWalkOptions) {
         const ins = new this(fpath, options);
-        ins.bwalk();
+        ins.bwalk().catch((err) => {
+            ins.emit('error', err);
+        });
 
         return ins;
     }
@@ -73,6 +75,40 @@ export class BFsWalk extends EventEmitter {
         this.depthFirst = Boolean(options.depthFirst);
     }
 
+    protected encodingHint() {
+        return (typeof this.autoDecode === 'string' && this.autoDecode !== 'auto') ? this.autoDecode : presumedFsEncoding;
+    }
+
+    protected describe(absPath: Buffer, relativePathStack: Buffer[], stats: Stats) {
+        const parts = relativePathStack.filter((x) => x.length);
+        if (!this.autoDecode) {
+            return {
+                stats,
+                path: absPath,
+                relativePath: Buffer.concat(parts.flatMap((x, i) => i ? [bSep, x] : [x])),
+            };
+        }
+        const encoding = this.encodingHint();
+        const rPathVecs = _.compact(parts.map((x) => decodeWithHintEncoding(x, encoding)));
+
+        return {
+            stats,
+            path: decodeWithHintEncoding(absPath, encoding),
+            relativePath: rPathVecs.length ? pathModule.join(...rPathVecs) : '',
+        };
+    }
+
+    protected async linkTarget(absPath: Buffer): Promise<Buffer> {
+        const linkContent: Buffer = await fsp.readlink(absPath, 'buffer') as any;
+        if (pathModule.isAbsolute(decodeWithHintEncoding(linkContent, this.encodingHint()))) {
+            return linkContent;
+        }
+        // Relative targets are relative to the directory holding the link.
+        const linkDir = absPath.subarray(0, absPath.lastIndexOf(bSep));
+
+        return await fsp.realpath(Buffer.concat([linkDir, bSep, linkContent]), 'buffer') as any;
+    }
+
     async bwalk(thePath: string | Buffer = this.origPath, relativePathStack: Buffer[] = [this.rootPrefix], symlinkDepth = this.symlinkDepth) {
         this._kInstances += 1;
         let acquiredResource: any = await this.throttle.acquire();
@@ -81,23 +117,7 @@ export class BFsWalk extends EventEmitter {
         const curStat: Stats = await fsp.lstat(absPath);
 
 
-        const result: any = {
-            stats: curStat
-        };
-        if (this.autoDecode) {
-            if (typeof this.autoDecode === 'string' && this.autoDecode != 'auto') {
-                result.path = decodeWithHintEncoding(absPath, this.autoDecode);
-                const rPathVecs = _.compact(relativePathStack.map((x) => decodeWithHintEncoding(x, this.autoDecode as string)));
-                result.relativePath = rPathVecs.length ? pathModule.join(...rPathVecs) : '';
-            } else {
-                result.path = decodeWithHintEncoding(absPath, presumedFsEncoding);
-                const rPathVecs = _.compact(relativePathStack.map((x) => decodeWithHintEncoding(x, this.autoDecode as string)));
-                result.relativePath = rPathVecs.length ? pathModule.join(...rPathVecs) : '';
-            }
-        } else {
-            result.path = absPath;
-            result.relativePath = Buffer.concat([...(relativePathStack.slice(0, -1).map((x) => Buffer.concat([x, bSep]))), relativePathStack[relativePathStack.length - 1]]);
-        }
+        const result: any = this.describe(absPath, relativePathStack, curStat);
 
         if (curStat.isFile()) {
             this.emit('file', result);
@@ -122,19 +142,7 @@ export class BFsWalk extends EventEmitter {
         } else if (curStat.isSymbolicLink()) {
             this.emit('symlink', result);
             if (this.followSymink && symlinkDepth > 0) {
-                const linkContent: Buffer = await fsp.readlink(absPath, 'buffer') as any;
-                let theOtherEnd: Buffer;
-                let linkContentString: string;
-                if (this.autoDecode && typeof this.autoDecode === 'string' && this.autoDecode != 'auto') {
-                    linkContentString = decodeWithHintEncoding(linkContent, this.autoDecode);
-                } else {
-                    linkContentString = decodeWithHintEncoding(linkContent, presumedFsEncoding);
-                }
-                if (pathModule.isAbsolute(linkContentString)) {
-                    theOtherEnd = linkContent;
-                } else {
-                    theOtherEnd = await fsp.realpath(Buffer.concat([absPath, bSep, linkContent]), 'buffer') as any;
-                }
+                const theOtherEnd = await this.linkTarget(absPath);
                 if (this.depthFirst && acquiredResource) {
                     acquiredResource.release();
                     acquiredResource = null;
@@ -169,23 +177,7 @@ export class BFsWalk extends EventEmitter {
         const absPath: Buffer = thePath === this.origPath ? await fsp.realpath(thePath, 'buffer') as any : thePath as Buffer;
         const curStat: Stats = await fsp.lstat(absPath);
 
-        const result: any = {
-            stats: curStat
-        };
-        if (this.autoDecode) {
-            if (typeof this.autoDecode === 'string' && this.autoDecode != 'auto') {
-                result.path = decodeWithHintEncoding(absPath, this.autoDecode);
-                const rPathVecs = _.compact(relativePathStack.map((x) => decodeWithHintEncoding(x, this.autoDecode as string)));
-                result.relativePath = rPathVecs.length ? pathModule.join(...rPathVecs) : '';
-            } else {
-                result.path = decodeWithHintEncoding(absPath, presumedFsEncoding);
-                const rPathVecs = _.compact(relativePathStack.map((x) => decodeWithHintEncoding(x, this.autoDecode as string)));
-                result.relativePath = rPathVecs.length ? pathModule.join(...rPathVecs) : '';
-            }
-        } else {
-            result.path = absPath;
-            result.relativePath = Buffer.concat([...(relativePathStack.slice(0, -1).map((x) => Buffer.concat([x, bSep]))), relativePathStack[relativePathStack.length - 1]]);
-        }
+        const result: any = this.describe(absPath, relativePathStack, curStat);
 
         const downStreams = [];
 
@@ -205,19 +197,7 @@ export class BFsWalk extends EventEmitter {
         } else if (curStat.isSymbolicLink()) {
             yield { type: 'symlink', result };
             if (this.followSymink && symlinkDepth > 0) {
-                const linkContent: Buffer = await fsp.readlink(absPath, 'buffer') as any;
-                let theOtherEnd: Buffer;
-                let linkContentString: string;
-                if (this.autoDecode && typeof this.autoDecode === 'string' && this.autoDecode != 'auto') {
-                    linkContentString = decodeWithHintEncoding(linkContent, this.autoDecode);
-                } else {
-                    linkContentString = decodeWithHintEncoding(linkContent, presumedFsEncoding);
-                }
-                if (pathModule.isAbsolute(linkContentString)) {
-                    theOtherEnd = linkContent;
-                } else {
-                    theOtherEnd = await fsp.realpath(Buffer.concat([absPath, bSep, linkContent]), 'buffer') as any;
-                }
+                const theOtherEnd = await this.linkTarget(absPath);
                 const downStream = this.iterBWalk(theOtherEnd, relativePathStack, symlinkDepth - 1);
                 if (this.depthFirst) {
                     yield* downStream;

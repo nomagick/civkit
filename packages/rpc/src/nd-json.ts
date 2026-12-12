@@ -33,16 +33,39 @@ export class NDJsonDecodeStream extends Transform {
         if (chunks.length >= 2) {
             const last = chunks.pop()!;
             const first = chunks.shift();
-            this.push(JSON.parse([...this.textChunks, first].join('')));
-            for (const chunk of chunks) {
-                this.push(JSON.parse(chunk));
-            }
+            const lines = [[...this.textChunks, first].join(''), ...chunks];
             this.textChunks.length = 0;
             this.textChunks.push(last);
+            try {
+                for (const line of lines) {
+                    this.pushLine(line);
+                }
+            } catch (err: any) {
+                return callback(err);
+            }
         } else {
             this.textChunks.push(data);
         }
 
         return callback();
+    }
+
+    override _flush(callback: TransformCallback) {
+        const line = this.textChunks.join('');
+        this.textChunks.length = 0;
+        try {
+            this.pushLine(line);
+        } catch (err: any) {
+            return callback(err);
+        }
+
+        return callback();
+    }
+
+    protected pushLine(line: string) {
+        if (!line.trim()) {
+            return;
+        }
+        this.push(JSON.parse(line));
     }
 }

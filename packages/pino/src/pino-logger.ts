@@ -8,9 +8,10 @@ class PinoTargetStream extends Writable {
     }
 
     override _write(chunk: Record<string, any>, _encoding: BufferEncoding, callback: (error?: Error | null) => void) {
-        const func = Reflect.get(this.pino, chunk.level || 'debug') || this.pino.debug;
-        (chunk);
-        func.call(this.pino, chunk, chunk.message);
+        // pino writes its own numeric level; passing ours too would duplicate the key.
+        const { level, ...rest } = chunk;
+        const func = Reflect.get(this.pino, level || 'debug') || this.pino.debug;
+        func.call(this.pino, rest, chunk.message);
         callback();
     }
 }

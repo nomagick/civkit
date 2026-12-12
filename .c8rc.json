@@ -1,0 +1,8 @@
+{
+    "all": true,
+    "src": ["packages"],
+    "include": ["packages/*/src/**"],
+    "excludeAfterRemap": true,
+    "reporter": ["text-summary", "html", "lcov"],
+    "reportsDir": "coverage"
+}

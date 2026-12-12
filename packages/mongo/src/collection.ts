@@ -405,27 +405,23 @@ export abstract class AbstractMongoCollection<T extends Document, P = ObjectId> 
         let [operations, options] = args;
         if (typeof operations === 'string') {
             operations = [operations];
-        } else if (!Array.isArray(operations) && typeof operations === 'object') {
-            options = operations;
-            operations = undefined;
-        } else {
+        } else if (!Array.isArray(operations)) {
             options = operations || undefined;
             operations = undefined;
         }
 
-        const matchQuery: any = {
-            ...(options?.query)
-        };
+        const { query, ...watchOptions } = options || {};
+        const matchQuery: any = { ...query };
 
         if (operations?.length) {
             matchQuery.operationType = { $in: operations };
         }
 
         const changeStream = this.collection.watch(
-            [{ $match: matchQuery }], { fullDocument: 'updateLookup', ...options }
+            [{ $match: matchQuery }], { fullDocument: 'updateLookup', ...watchOptions }
         );
 
-        this.once('crippled', () => changeStream.closed ?? changeStream.close()?.catch(() => 'swallow'));
+        this.once('crippled', () => changeStream.closed || changeStream.close()?.catch(() => 'swallow'));
 
         return changeStream;
     }

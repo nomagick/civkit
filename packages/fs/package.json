@@ -1,7 +1,7 @@
 {
     "name": "@civkit/fs",
     "version": "1.0.0",
-    "description": "civkit files: FancyFile, mime detection and lookup, temp file manager, file storage, asar archives",
+    "description": "civkit files: FancyFile, mime detection and lookup, temp file manager, file storage",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/nomagick/civkit.git"
@@ -15,8 +15,6 @@
     ],
     "exports": {
         ".": "./build/index.js",
-        "./asar/archive": "./build/asar/archive.js",
-        "./asar/writer": "./build/asar/writer.js",
         "./fancy-file": "./build/fancy-file.js",
         "./file-storage": "./build/file-storage.js",
         "./mime": "./build/mime.js",
@@ -25,7 +23,6 @@
     "dependencies": {
         "lodash": "^4.17.21",
         "mime-db": "^1.54.0",
-        "minimatch": "^10.0.1",
         "tslib": "^2.5.0"
     },
     "peerDependencies": {

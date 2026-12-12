@@ -4,6 +4,7 @@
         { "path": "packages/core" },
         { "path": "packages/rpc" },
         { "path": "packages/fs" },
+        { "path": "packages/asar" },
         { "path": "packages/misc" },
         { "path": "packages/koa" },
         { "path": "packages/express" },

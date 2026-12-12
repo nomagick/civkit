@@ -1,4 +1,5 @@
 import { Readable, PassThrough } from 'stream';
+import { pipeline } from 'stream/promises';
 
 import path from 'path';
 
@@ -122,26 +123,27 @@ export abstract class AbstractStorageManager extends AsyncService {
             throw new Error('No stream to store.');
         }
         stream.pause();
+        let earlyError: unknown;
+        const onEarlyError = (err: unknown) => { earlyError ??= err; };
+        stream.on('error', onEarlyError);
+
+        let targetPath: string;
         let targetDir = dirName;
-        if (!targetDir) {
-            targetDir = await this.randomName();
+        try {
+            if (!targetDir) {
+                targetDir = await this.randomName();
+            }
+            targetPath = await this.securePathFor(targetDir, fileName);
+        } finally {
+            stream.off('error', onEarlyError);
         }
-        
-        const targetPath = await this.securePathFor(targetDir, fileName);
-        const targetStream = fs.createWriteStream(targetPath);
+        if (earlyError) {
+            throw earlyError;
+        }
 
-        const targetPromise = new Promise<[string, string]>((resolve, reject) => {
-            stream.once('error', (err) => {
-                reject(err);
-            });
-            stream.once('end', () => {
-                resolve([targetDir!, fileName!]);
-            });
-        });
-        stream.pipe(targetStream);
-        stream.resume();
+        await pipeline(stream, fs.createWriteStream(targetPath));
 
-        return targetPromise;
+        return [targetDir, fileName] as [string, string];
     }
 
     storeLocalFile(filePath: string, dirName?: string, fileName: string = this.defaultFileName) {
@@ -172,7 +174,7 @@ export abstract class AbstractStorageManager extends AsyncService {
 
         const scatteredPath = this.pathScatter(dirName);
 
-        return path.join(this.storageRoot, scatteredPath, this.defaultFileName);
+        return path.join(this.storageRoot, scatteredPath, fileName);
     }
 
     async randomName() {

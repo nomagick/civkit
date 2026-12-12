@@ -216,13 +216,17 @@ export class ObjectStorageCompanion {
         this.dirPrefix = dirPrefix.replace(/^\/+/, '');
     }
 
+    protected objectName(...parts: string[]) {
+        return [this.dirPrefix, ...parts].join('/').replaceAll(/\/+/g, '/').replace(/^\//, '');
+    }
+
     listDir(dirName: string, recursive = false) {
-        return this.storageService.listByNamePrefix(`${this.dirPrefix}/${dirName}/`.replaceAll(/\/+/g, '/'), recursive);
+        return this.storageService.listByNamePrefix(this.objectName(dirName, ''), recursive);
     }
 
     async getFile(pathName: string) {
         const localPath = this.tempService.alloc();
-        await this.storageService.getSingleFile(`${this.dirPrefix}/${pathName}`.replaceAll(/\/+/g, '/'), localPath);
+        await this.storageService.getSingleFile(this.objectName(pathName), localPath);
 
         const r = FancyFile.auto(pathToFileURL(localPath));
 
@@ -230,7 +234,7 @@ export class ObjectStorageCompanion {
     }
 
     setFile(pathName: string, fancyFile: FancyFile | string) {
-        return this.storageService.putSingleFile(fancyFile, `${this.dirPrefix}/${pathName}`.replaceAll(/\/+/g, '/'));
+        return this.storageService.putSingleFile(fancyFile, this.objectName(pathName));
     }
 
     signFileDownload(
@@ -238,7 +242,7 @@ export class ObjectStorageCompanion {
         expirySeconds: number = 1200,
         respHeaders: { [k: string]: string; } = {}
     ) {
-        return this.storageService.signDownloadObject(`${this.dirPrefix}/${pathName}`.replaceAll(/\/+/g, '/'), expirySeconds, respHeaders);
+        return this.storageService.signDownloadObject(this.objectName(pathName), expirySeconds, respHeaders);
     }
 
 }

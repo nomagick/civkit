@@ -30,7 +30,7 @@ export function CastZod<T extends ZodType>(z: T) {
         static override from(input: any, ...args: any[]) {
             const zodPart = z.parse(input);
 
-            const CoerciblePart = super.from(this, input, ...args);
+            const CoerciblePart = super.from(input, ...args);
 
             const ownProps = Object.assign({}, CoerciblePart);
             if (typeof zodPart === 'object' && zodPart) {
@@ -224,7 +224,8 @@ export function toZod<T extends typeof CoercibleMetaClass>(cls: T, yourZod: type
             za = za.refine(additionalOpt.validateCollection);
         }
 
-        zo = zo.and(za);
+        // Nothing is both a plain object and an array: without props, the class is just the array.
+        zo = Object.keys(zodOpts).length ? zo.and(za) : za;
     }
 
     if (additionalOpt.type) {
@@ -247,7 +248,7 @@ export function toZod<T extends typeof CoercibleMetaClass>(cls: T, yourZod: type
     }
 
     if (additionalOpt.desc) {
-        zo.describe(additionalOpt.desc);
+        zo = zo.describe(additionalOpt.desc);
     }
 
     return zo;
@@ -287,7 +288,7 @@ export function Combine<T extends typeof CoercibleMetaClass[]>(
         Object.assign(opts, reverseObjectKeys(partialOpts));
 
         const sourceOpts: InternalAdditionalPropOptionsWithZod<unknown> = (cls as any)?.[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL] || {};
-        _.merge(extOpts, _.cloneDeep(_.omit(sourceOpts, 'type', 'arrayOf', 'dictOf', 'openapi', 'desc')));
+        _.merge(extOpts, _.cloneDeep(_.omit(sourceOpts, 'type', 'arrayOf', 'dictOf', 'openapi', 'desc', 'zod')));
         if (sourceOpts.desc) {
             extOpts.desc = extOpts.desc ? `${extOpts.desc}\n\n${sourceOpts.desc}` : sourceOpts.desc;
         }
@@ -411,7 +412,7 @@ export function Omit<T extends typeof CoercibleMetaClass, P extends (keyof Insta
         for (const x of props) {
             p[x] = true;
         }
-        extOpts.zod = (extOpts.zod as ZodObject<any>).omit(props as any);
+        extOpts.zod = (extOpts.zod as ZodObject<any>).omit(p as any);
     }
 
     Object.defineProperty(PartialClass, 'name', {
@@ -462,7 +463,7 @@ export function Pick<T extends typeof CoercibleMetaClass, P extends (keyof Insta
         for (const x of props) {
             p[x] = true;
         }
-        extOpts.zod = (extOpts.zod as ZodObject<any>).pick(props as any);
+        extOpts.zod = (extOpts.zod as ZodObject<any>).pick(p as any);
     }
 
     Object.defineProperty(PartialClass, 'name', {

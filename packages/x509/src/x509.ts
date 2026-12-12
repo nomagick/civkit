@@ -75,6 +75,7 @@ export abstract class AbstractX509Manager extends AsyncService {
     certificates!: Certificate[];
 
     dirWatchers = new Map<string, fs.FSWatcher>();
+    protected discoveryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
     override async init() {
         if (!this.certificateInput) {
@@ -391,6 +392,10 @@ export abstract class AbstractX509Manager extends AsyncService {
             x.close();
         }
         this.dirWatchers.clear();
+        for (const x of this.discoveryTimers.values()) {
+            clearTimeout(x);
+        }
+        this.discoveryTimers.clear();
         this.emit('clear-watchers');
     }
 
@@ -401,19 +406,21 @@ export abstract class AbstractX509Manager extends AsyncService {
 
         const thePath = path.resolve(dir);
         const discoveryRoutine = async () => {
-            const certs = await this.loadCertificatesFromSingleDirectory(dir, mode);
-            this.emit('discovery', certs);
-            this.emit('update', certs, thePath);
+            this.discoveryTimers.delete(dir);
+            try {
+                const certs = await this.loadCertificatesFromSingleDirectory(dir, mode);
+                this.emit('discovery', certs);
+                this.emit('update', certs, thePath);
+            } catch (err) {
+                this.logger.warn(`Failed to discover certificates in ${thePath}`, { err });
+            }
         };
 
         const dirWatcher = fs.watch(dir, { encoding: 'utf-8', persistent: false });
-        let debounceTimeout: ReturnType<typeof setTimeout>;
 
         dirWatcher.on('change', (_eventType, _filename: string) => {
-            if (debounceTimeout) {
-                clearTimeout(debounceTimeout);
-            }
-            debounceTimeout = setTimeout(discoveryRoutine, 1000);
+            clearTimeout(this.discoveryTimers.get(dir));
+            this.discoveryTimers.set(dir, setTimeout(discoveryRoutine, 1000));
         });
 
         this.dirWatchers.set(dir, dirWatcher);
@@ -425,11 +432,18 @@ export abstract class AbstractX509Manager extends AsyncService {
         const certs = this.getCertificates(...claims);
 
         return _(certs)
-            .map(
-                (x) => parsePEM(
-                    typeof x.certRaw === 'string' ? x.certRaw : x.certRaw.toString('base64')
-                )
-            )
+            .map((x) => {
+                const sections = parsePEM(typeof x.certRaw === 'string' ? x.certRaw : x.certRaw.toString('utf-8'));
+                if (sections.length) {
+                    return sections;
+                }
+
+                // DER input: the parsed certificate is all there is.
+                return [{
+                    section: 'CERTIFICATE',
+                    content: x.cert.raw.toString('base64').replace(/.{64}/g, '$&\n').trimEnd(),
+                }];
+            })
             .flatten()
             .uniqBy((x) => x.content)
             .map((x) => recoverPEM(x.section, x.content))

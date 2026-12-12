@@ -1,0 +1,31 @@
+{
+    "name": "@civkit/asar",
+    "version": "1.0.0",
+    "description": "civkit asar archives: reader and writer",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "main": "build/index.js",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "exports": {
+        ".": "./build/index.js",
+        "./archive": "./build/archive.js",
+        "./writer": "./build/writer.js"
+    },
+    "dependencies": {
+        "minimatch": "^10.0.1",
+        "tslib": "^2.5.0"
+    },
+    "peerDependencies": {
+        "@civkit/core": "^1.0.0"
+    },
+    "engines": {
+        "node": ">=18"
+    }
+}

@@ -42,7 +42,7 @@ export function _vectorize2(
             if (!Object.prototype.hasOwnProperty.call(obj, k)) {
                 continue;
             }
-            vectors.push([stack.concat(k).join('.'), deepSurface(v)]);
+            vectors.push([stack.concat(k).join('.'), deepSurface(v, ...additionalPrimitivePrototypeSets)]);
             continue;
         }
 
@@ -50,10 +50,10 @@ export function _vectorize2(
             // Fall back to simple object whenever key contains dot or $
             // MongoDB cannot query keys with dot or $
             if (k.includes('.') || k.includes('$')) {
-                return [[stack.join('.'), deepSurface(obj)]];
+                return [[stack.join('.'), deepSurface(obj, ...additionalPrimitivePrototypeSets)]];
             }
             if (Array.isArray(v)) {
-                vectors.push([stack.concat(k).join('.'), deepSurface(v)]);
+                vectors.push([stack.concat(k).join('.'), deepSurface(v, ...additionalPrimitivePrototypeSets)]);
                 continue;
             }
             if (
@@ -200,7 +200,7 @@ export function deepSurface(source: any, ...additionalPrimitivePrototypeSets: Se
     }
 
     if (source instanceof Array) {
-        return (source as Array<any>).map((x) => (_.isPlainObject(x) ? x : deepSurface(x)));
+        return (source as Array<any>).map((x) => (_.isPlainObject(x) ? x : deepSurface(x, ...additionalPrimitivePrototypeSets)));
     }
 
     if (isPrimitiveLike(source, ...additionalPrimitivePrototypeSets)) {

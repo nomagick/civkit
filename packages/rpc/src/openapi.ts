@@ -1016,7 +1016,9 @@ export class OpenAPIManager {
                 return {
                     content: requestBodyContentType.reduce((acc, x) => {
                         acc[x] = contentTypeSchemaObject;
-                    }, {})
+
+                        return acc;
+                    }, {} as Record<string, any>)
                 };
             }
 
@@ -1424,19 +1426,19 @@ export class OpenAPIManager {
                             if (_.intersection(val, v).length === 0) {
                                 continue outerLoop;
                             }
-                            break;
+                            continue;
                         }
                         if (!val.includes(v)) {
                             continue outerLoop;
                         }
 
-                        break;
+                        continue;
                     }
                     if (Array.isArray(v)) {
                         if (!v.includes(val)) {
                             continue outerLoop;
                         }
-                        break;
+                        continue;
                     } else if (`${val}` !== v) {
                         continue outerLoop;
                     }

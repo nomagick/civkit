@@ -91,7 +91,14 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
     koaMiddlewares = [
         this.__basicErrorHandler.bind(this),
         this.__CORSAllowAllMiddleware,
-        bodyParser({
+        this.__bodyParser.bind(this),
+        this.__multiParse.bind(this)
+    ];
+
+    protected __bodyParserInstance?: ReturnType<typeof bodyParser>;
+    // Built on first use, so that subclass overrides of _BODY_PARSER_LIMIT apply.
+    protected __bodyParser(ctx: Context, next: () => Promise<any>) {
+        this.__bodyParserInstance ??= bodyParser({
             enableTypes: ['json', 'form', 'text'],
             extendTypes: {
                 text: ['application/xml', 'text/xml']
@@ -99,10 +106,10 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
             textLimit: this._BODY_PARSER_LIMIT,
             jsonLimit: this._BODY_PARSER_LIMIT,
             xmlLimit: this._BODY_PARSER_LIMIT,
+        });
 
-        }),
-        this.__multiParse.bind(this)
-    ];
+        return this.__bodyParserInstance(ctx, next);
+    }
 
     resetRouter() {
         this.router = new TrieRouter<RouteEntry>();
@@ -292,6 +299,7 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
             for (const matched of allMatched) {
                 const [matchedEntry] = matched;
                 if (!matchedEntry.httpMethods.includes(uMethod)) {
+                    matchedEntry.httpMethods.forEach((x) => allowedMethods.add(x));
                     continue;
                 }
                 finalMatch = matched;
@@ -452,7 +460,8 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
                     this.logger.warn(`Stacktrace: \n`, err?.stack);
                 }
                 done = true;
-                return next(err);
+                // koa-compose's next() takes no error: rethrow for __basicErrorHandler to answer.
+                throw err;
             }
 
             return next();
@@ -878,13 +887,16 @@ export abstract class KoaServer extends AsyncService {
 
     async _init() {
         await this.dependencyReady();
-        this.logger.info(`Server starting at ${os.hostname()}(${process.pid}) ${os.platform()}_${os.release()}_${os.arch()} ${process.title}_${process.version}`);
+        // init() runs again when a crippled server revives: set up routes and the server only once.
+        if (!this.httpServer) {
+            this.logger.info(`Server starting at ${os.hostname()}(${process.pid}) ${os.platform()}_${os.release()}_${os.arch()} ${process.title}_${process.version}`);
 
-        this.featureSelect();
+            this.featureSelect();
 
-        this.logger.info('Server dependency ready');
+            this.logger.info('Server dependency ready');
 
-        this.httpServer = this.getServer(this.koaApp.callback());
+            this.httpServer = this.getServer(this.koaApp.callback());
+        }
 
         this.emit('ready');
     }

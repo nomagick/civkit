@@ -117,7 +117,11 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
                             abortController.abort(msg.reason);
                         }
                     });
-                    const r = await this.exec(m.name, m.input, m.env, abortController.signal, msg);
+                    if (!this.asyncContext.available()) {
+                        this.asyncContext.setup();
+                    }
+                    // execHere(): this.exec() on the main thread would hand the call back to a worker.
+                    const r = await this.execHere(m.name, m.input, m.env, abortController.signal, msg);
                     this.pseudoTransfer.transferOverTheWire(msg.port, {
                         kind: 'return',
                         data: r,
@@ -473,6 +477,11 @@ export abstract class AbstractThreadedServiceRegistry extends AbstractRPCRegistr
             return deferred.promise;
         }
 
+        return this.execHere(name, input, env, signal, lateMangleMsg);
+    }
+
+    // Runs the method in this thread, whatever runInThread says.
+    protected async execHere(name: string, input: object, env?: any, signal?: AbortSignal, lateMangleMsg?: any) {
         this.ongoingTasks += 1;
         this.notifyOngoingTasks();
 

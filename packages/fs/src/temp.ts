@@ -59,17 +59,17 @@ export abstract class AbstractTempFileManger extends AsyncService {
 
     override async init() {
         if (this.rootDir) {
+            let fstat: fs.Stats | undefined;
             try {
-                const fstat = await fsp.stat(this.rootDir);
-                if (!fstat.isDirectory()) {
-                    throw new Error('TmpFile target dir was not a dir: ' + this.rootDir);
-                }
+                fstat = await fsp.stat(this.rootDir);
             } catch (err: any) {
-                if (err.code === 'ENOENT') {
-                    await fsp.mkdir(this.rootDir, { recursive: true });
-                } else {
-                    throw new Error('Error stating tmpfile target dir: ' + this.rootDir);
+                if (err.code !== 'ENOENT') {
+                    throw new Error('Error stating tmpfile target dir: ' + this.rootDir, { cause: err });
                 }
+                await fsp.mkdir(this.rootDir, { recursive: true });
+            }
+            if (fstat && !fstat.isDirectory()) {
+                throw new Error('TmpFile target dir was not a dir: ' + this.rootDir);
             }
 
         } else {
@@ -80,11 +80,12 @@ export abstract class AbstractTempFileManger extends AsyncService {
     fullPath(relativePath?: string) {
         const result = path.resolve(this.rootDir, relativePath || this.newName());
 
-        if (path.relative(this.rootDir, result).startsWith('..')) {
+        const rel = path.relative(this.rootDir, result);
+        if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
             throw new Error(`Security Violation: ${this.constructor.name} must not operate outside its rootDir !`);
         }
 
-        return path.resolve(this.rootDir, relativePath || this.newName());
+        return result;
     }
 
     newName() {
@@ -131,8 +132,11 @@ export abstract class AbstractTempFileManger extends AsyncService {
         return fs.createReadStream(this.fullPath(relativePath), ...args);
     }
 
-    remove(relativePath: string) {
+    async remove(relativePath: string) {
         const pathToRemove = this.fullPath(relativePath);
+        if (pathToRemove === path.resolve(this.rootDir)) {
+            throw new Error(`Security Violation: ${this.constructor.name} must not remove its rootDir, use nuke() instead !`);
+        }
         this.trackedPaths.delete(pathToRemove);
 
         return fsp.rm(pathToRemove, { recursive: true, force: true, maxRetries: 5 });
@@ -140,7 +144,7 @@ export abstract class AbstractTempFileManger extends AsyncService {
 
     async nuke() {
         const dirContents = await fsp.readdir(this.rootDir);
-        await Promise.all(dirContents.map(async (x) => fsp.rm(x, { recursive: true, force: true, maxRetries: 5 })));
+        await Promise.all(dirContents.map(async (x) => fsp.rm(path.join(this.rootDir, x), { recursive: true, force: true, maxRetries: 5 })));
         this.trackedPaths.clear();
         super.standDown();
     }

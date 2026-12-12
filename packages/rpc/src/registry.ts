@@ -271,6 +271,10 @@ export abstract class AbstractRPCRegistry extends AsyncService {
         }
         abortSignal.throwIfAborted();
 
+        if (!(conf && func)) {
+            throw new RPCMethodNotFoundError({ message: `Could not find method of name: ${name}.`, method: name });
+        }
+
         const params = this.fitInputToArgs(name, {
             [RPC_CALL_ENVIRONMENT]: env,
             ...input,
@@ -287,11 +291,6 @@ export abstract class AbstractRPCRegistry extends AsyncService {
                 finally: addToFinallyHook,
             } as RPCReflection,
         });
-
-
-        if (!(conf && func)) {
-            throw new RPCMethodNotFoundError({ message: `Could not find method of name: ${name}.`, method: name });
-        }
 
         try {
             const px = func.call(conf._host, ...params);

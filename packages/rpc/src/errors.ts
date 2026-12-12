@@ -63,9 +63,13 @@ export enum APPLICATION_ERROR {
 
 const keyExcept = new Set(['status', 'stack', 'message', 'name', 'readableMessage']);
 
+function codeOfStatus(status: number) {
+    return status > 1000 ? parseInt(`${status}`.substring(0, 3), 10) : status;
+}
+
 export function StatusCode(status: APPLICATION_ERROR | number) {
     return function statusCodeDecorator<T extends typeof ApplicationError>(tgt: T) {
-        const code = (status) > 1000 ? parseInt(`${status}`.substring(0, 3), 10) : status;
+        const code = codeOfStatus(status);
         Object.defineProperty(tgt.prototype, 'status', {
             value: status,
             writable: true,
@@ -82,7 +86,7 @@ export function StatusCode(status: APPLICATION_ERROR | number) {
         Prop({
             type: String,
             desc: 'Name of the error class',
-            default: tgt.constructor.name,
+            default: tgt.name,
             required: true,
             openapi: { omitted: true }
         })(tgt.prototype, 'name');
@@ -118,6 +122,9 @@ export class ApplicationError extends Error implements Coercible {
         let instance = autoConstructor.call(this, _input) as ApplicationError;
         if (typeof instance !== 'object' || instance === null) {
             instance = new this(`${input}`);
+        }
+        if (typeof _input === 'object' && _input && Reflect.has(_input, 'status') && !Reflect.has(_input, 'code')) {
+            instance.code = codeOfStatus(instance.status);
         }
 
         Error.captureStackTrace(instance, this.from);
@@ -202,7 +209,7 @@ export class ApplicationError extends Error implements Coercible {
         }
 
         if (this.hasOwnProperty('status')) {
-            this.code = (this.status) > 1000 ? parseInt(`${this.status}`.substring(0, 3), 10) : this.status;
+            this.code = codeOfStatus(this.status);
         }
 
         if (typeof detail === 'object' && detail.readableMessage) {
@@ -285,7 +292,7 @@ export class ApplicationError extends Error implements Coercible {
 export class ParamValidationError extends ApplicationError {
     constructor(detail?: any) {
         super(detail);
-        if (detail.readableMessage) {
+        if (detail?.readableMessage) {
             this.readableMessage = `${this.name}(${this.path}): ${detail.readableMessage}`;
         } else {
             this.readableMessage = `${this.name}(${this.path}): ${this.message}`;

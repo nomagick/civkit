@@ -12,6 +12,19 @@
         "${configDir}/packages/*/tests"
     ],
     "references": [
-        { "path": "packages/core" }
+        { "path": "packages/core" },
+        { "path": "packages/rpc" },
+        { "path": "packages/fs" },
+        { "path": "packages/asar" },
+        { "path": "packages/misc" },
+        { "path": "packages/koa" },
+        { "path": "packages/express" },
+        { "path": "packages/mongo" },
+        { "path": "packages/minio" },
+        { "path": "packages/x509" },
+        { "path": "packages/smtp" },
+        { "path": "packages/zod" },
+        { "path": "packages/pino" },
+        { "path": "packages/schedule" }
     ]
 }
