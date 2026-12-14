@@ -7,6 +7,13 @@ import { once } from 'node:events';
 
 import { FileTailer } from '@civkit/core/watch-tailer';
 
+/** Fails a wait that would otherwise hang; for waits once() cannot express. */
+function within<T>(wait: Promise<T>, what: string, ms = 10_000): Promise<T> {
+    return Promise.race([wait, new Promise<never>((_resolve, reject) => {
+        AbortSignal.timeout(ms).addEventListener('abort', () => reject(new Error(`timed out waiting for ${what}`)));
+    })]);
+}
+
 // fs.watch may not be armed yet when a write lands right after 'fd', so when a
 // tailer is given, poke its (public) drainFd() every 100ms as a fallback -- the
 // same thing the watcher's 'change' handler does.
@@ -62,7 +69,7 @@ describe('FileTailer', () => {
         const t = new FileTailer(f, { fromStart: true });
         const lines = collectLines(t);
         try {
-            await once(t, 'fd');
+            await once(t, 'fd', { signal: AbortSignal.timeout(10_000) });
             await waitFor(() => lines.length === 2);
             assert.deepEqual(lines, ['one', 'two']);
 
@@ -79,7 +86,7 @@ describe('FileTailer', () => {
         const t = new FileTailer(f);
         const lines = collectLines(t);
         try {
-            await once(t, 'fd');
+            await once(t, 'fd', { signal: AbortSignal.timeout(10_000) });
             assert.equal(t.offset, 'old line\n'.length);
             await fs.promises.appendFile(f, 'new line\n');
             await waitFor(() => lines.length >= 1, t);
@@ -120,8 +127,8 @@ describe('FileTailer', () => {
 
     it('emits error for a missing file', async () => {
         const t = new FileTailer(path.join(tmp, 'missing.log'));
-        const ended = new Promise((resolve) => t.once('end', resolve));
-        const [err] = await once(t, 'error');
+        const ended = within(new Promise((resolve) => t.once('end', resolve)), 'end');
+        const [err] = await once(t, 'error', { signal: AbortSignal.timeout(10_000) });
         assert.equal(err.code, 'ENOENT');
         // an error shuts the tailer down
         await ended;
@@ -129,8 +136,8 @@ describe('FileTailer', () => {
 
     it('emits error when the path is not a regular file', async () => {
         const t = new FileTailer(tmp);
-        const ended = new Promise((resolve) => t.once('end', resolve));
-        const [err] = await once(t, 'error');
+        const ended = within(new Promise((resolve) => t.once('end', resolve)), 'end');
+        const [err] = await once(t, 'error', { signal: AbortSignal.timeout(10_000) });
         assert.equal(err.message, 'File required');
         await ended;
     });

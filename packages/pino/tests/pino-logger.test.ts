@@ -9,6 +9,13 @@ import { AbstractPinoLogger, isDevelopmentEnv } from '@civkit/pino';
 import { AbstractLogger } from '@civkit/core/logger';
 import { defaultAsyncContext } from '@civkit/core/async-context';
 
+/** Fails a wait that would otherwise hang; for waits once() cannot express. */
+function within<T>(wait: Promise<T>, what: string, ms = 10_000): Promise<T> {
+    return Promise.race([wait, new Promise<never>((_resolve, reject) => {
+        AbortSignal.timeout(ms).addEventListener('abort', () => reject(new Error(`timed out waiting for ${what}`)));
+    })]);
+}
+
 class Logger extends AbstractPinoLogger {
     loggerOptions: pino.LoggerOptions = { level: 'trace' };
 }
@@ -205,7 +212,7 @@ describe('AbstractPinoLogger default destination', () => {
             parentPort.postMessage([threadId, new L().prettyOptions.messageFormat({ service: 'svc', msg: 'm' }, 'msg')]);
         `;
 
-        return new Promise<void>((resolve, reject) => {
+        return within(new Promise<void>((resolve, reject) => {
             const w = new Worker(script, { eval: true });
             w.once('message', ([id, line]) => {
                 try {
@@ -217,7 +224,7 @@ describe('AbstractPinoLogger default destination', () => {
                 }
             });
             w.once('error', reject);
-        });
+        }), 'the worker');
     });
 
     it('leaves the destination to a configured transport', () => {

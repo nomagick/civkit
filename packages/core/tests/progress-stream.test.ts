@@ -18,7 +18,7 @@ describe('ProgressStream', () => {
         s.write({ type: PROGRESS_TYPE.INIT, payload: 1 });
         s.write({ type: PROGRESS_TYPE.KEEPALIVE });
         s.end();
-        await once(s, 'end');
+        await once(s, 'end', { signal: AbortSignal.timeout(10_000) });
         assert.deepEqual(out, [
             { type: 'init', payload: 1 },
             { type: 'keepalive' },
@@ -36,7 +36,7 @@ describe('ProgressStream', () => {
         c.warning('w');
         c.done('ok');
         s.end();
-        await once(s, 'end');
+        await once(s, 'end', { signal: AbortSignal.timeout(10_000) });
 
         assert.deepEqual(out, [
             { type: 'start', subject: 'job', payload: { a: 1 } },
@@ -56,7 +56,7 @@ describe('ProgressStream', () => {
         const err = new TypeError('worse');
         c.error(err, { code: 7 });
         s.end();
-        await once(s, 'end');
+        await once(s, 'end', { signal: AbortSignal.timeout(10_000) });
 
         assert.equal(out.length, 2);
         assert.equal(out[0].type, PROGRESS_TYPE.ERROR);
@@ -72,7 +72,7 @@ describe('ProgressStream', () => {
         s.resume();
         assert.equal(s.assertMayContinue(), true);
         s.end();
-        await once(s, 'end');
+        await once(s, 'end', { signal: AbortSignal.timeout(10_000) });
         assert.throws(() => s.assertMayContinue(), /Should not continue: this stream has ended/);
         assert.throws(() => s.getProgressCompanion('x'), /Should not continue/);
     });
@@ -83,7 +83,11 @@ describe('ProgressStream', () => {
         let aborted = 0;
         s.on('error', (e) => errors.push(e));
         s.on('abort', () => aborted++);
-        const closed = new Promise((resolve) => s.once('close', resolve));
+        // Not once(): the abort emits 'error', which would reject it.
+        const closed = new Promise((resolve, reject) => {
+            s.once('close', resolve);
+            AbortSignal.timeout(10_000).addEventListener('abort', () => reject(new Error('timed out waiting for close')));
+        });
         s.abort();
         await closed;
 
@@ -102,7 +106,7 @@ describe('ProgressStream', () => {
             finished = true;
         });
         s.end();
-        await once(s, 'end');
+        await once(s, 'end', { signal: AbortSignal.timeout(10_000) });
         await new Promise((r) => setImmediate(r));
         assert.equal(finished, true);
     });

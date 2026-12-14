@@ -14,6 +14,13 @@ import {
     MemoryLogger, TestTempFileManager, TestAsyncContext, listenOnLoopback, RunningServer, closeServer, waitFor,
 } from './fixtures';
 
+/** Fails a wait that would otherwise hang; for waits once() cannot express. */
+function within<T>(wait: Promise<T>, what: string, ms = 10_000): Promise<T> {
+    return Promise.race([wait, new Promise<never>((_resolve, reject) => {
+        AbortSignal.timeout(ms).addEventListener('abort', () => reject(new Error(`timed out waiting for ${what}`)));
+    })]);
+}
+
 const tmpMgr = new TestTempFileManager();
 const asyncCtx = new TestAsyncContext();
 
@@ -283,7 +290,7 @@ describe('ExpressServer health check and revival', () => {
 describe('ExpressServer lifecycle', () => {
     it('emits error and logs when startup fails', async () => {
         const s = new FailingServer(registry);
-        const [err] = await once(s, 'error');
+        const [err] = await once(s, 'error', { signal: AbortSignal.timeout(10_000) });
         assert.equal((err as Error).message, 'cannot boot');
         assert.ok(s.logger.messages('error').includes('Server start failed: Error: cannot boot'));
     });
@@ -341,7 +348,7 @@ describe('ExpressServer lifecycle', () => {
         const ac = new AbortController();
         const pending = fetch(`${running.origin}/slow`, { method: 'POST', signal: ac.signal }).catch(() => undefined);
         try {
-            await slowProbe.entered.promise;
+            await within(slowProbe.entered.promise, 'entered');
             await assert.rejects(s.standDown(), TimeoutError);
             assert.ok(s.logger.messages('warn').includes('Timed out waiting for connections to gracefully close. Skipping...'));
         } finally {

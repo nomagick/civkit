@@ -125,7 +125,7 @@ describe('AbstractMongoDB', () => {
         const m = new TestMongo();
         const client: MongoClient = (m as any).resetClient();
         const close = mock.method(client, 'close', async () => undefined);
-        const crippled = once(m, 'crippled');
+        const crippled = once(m, 'crippled', { signal: AbortSignal.timeout(10_000) });
         const err = new Error('driver error');
         client.emit('error', err as any);
         const [received] = await crippled;

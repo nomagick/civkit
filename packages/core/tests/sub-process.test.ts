@@ -1,5 +1,6 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -7,6 +8,13 @@ import path from 'node:path';
 
 import { SubProcessRoutine } from '@civkit/core/sub-process';
 import { AbstractSubProcess, AppSpawnOptions } from '@civkit/core/abstract/sub-process';
+
+/** Fails a wait that would otherwise hang; for waits once() cannot express. */
+function within<T>(wait: Promise<T>, what: string, ms = 10_000): Promise<T> {
+    return Promise.race([wait, new Promise<never>((_resolve, reject) => {
+        AbortSignal.timeout(ms).addEventListener('abort', () => reject(new Error(`timed out waiting for ${what}`)));
+    })]);
+}
 
 const NODE = process.execPath;
 
@@ -45,7 +53,7 @@ describe('SubProcessRoutine', () => {
         r.stdout!.on('data', (c) => {
             out += c;
         });
-        assert.equal(await r.promise, 0);
+        assert.equal(await within(r.promise, 'the process to finish'), 0);
         assert.equal(r.currentState, 'done');
         assert.equal(r.returnValue, 0);
         assert.equal(out, 'hi');
@@ -135,9 +143,9 @@ describe('SubProcessRoutine', () => {
     it('can be restarted after completion', async () => {
         const r = new SubProcessRoutine(NODE, nodeArgs('0'));
         r.start();
-        await r.promise;
+        await within(r.promise, 'the process to finish');
         assert.doesNotThrow(() => r.start());
-        await new Promise((resolve) => r.childProcess!.once('close', resolve));
+        await once(r.childProcess!, 'close', { signal: AbortSignal.timeout(10_000) });
     });
 });
 
@@ -172,7 +180,7 @@ function collectLines(p: AbstractSubProcess) {
 }
 
 function waitEnd(p: AbstractSubProcess) {
-    return new Promise<void>((resolve) => p.once('end', () => resolve()));
+    return once(p, 'end', { signal: AbortSignal.timeout(10_000) }).then(() => undefined);
 }
 
 describe('AbstractSubProcess', () => {
@@ -189,7 +197,7 @@ describe('AbstractSubProcess', () => {
         });
         const ended = waitEnd(p);
         p.start();
-        assert.equal(await p.promise, 0);
+        assert.equal(await within(p.promise, 'the process to finish'), 0);
         await ended;
         assert.deepEqual(lines.filter(([s]) => s === 'stdout').map(([, l]) => l), ['partial', 'next']);
         assert.deepEqual(lines.filter(([s]) => s === 'stderr').map(([, l]) => l), ['e1', 'e2']);
@@ -203,7 +211,7 @@ describe('AbstractSubProcess', () => {
         const lines = collectLines(p);
         const ended = waitEnd(p);
         p.start();
-        await p.promise;
+        await within(p.promise, 'the process to finish');
         await ended;
         assert.deepEqual(lines, [['stdout', 'a'], ['stdout', 'b']]);
     });
@@ -226,7 +234,7 @@ describe('AbstractSubProcess', () => {
         p.on('chunk', (c: Buffer) => chunks.push(c));
         p.on('data', (d: any, src: string) => data.push([src, d]));
         p.start();
-        await p.promise;
+        await within(p.promise, 'the process to finish');
         assert.equal(p.stdoutTextChunks, undefined);
         assert.deepEqual(lines, []);
         assert.ok(chunks.every((c) => Buffer.isBuffer(c)));
@@ -239,7 +247,7 @@ describe('AbstractSubProcess', () => {
         assert.equal(p.encoding, 'utf-8');
         const ended = waitEnd(p);
         p.start();
-        await p.promise;
+        await within(p.promise, 'the process to finish');
         await ended;
         const msgs = p.log.debug.mock.calls.map((c) => String(c.arguments[0]));
         assert.ok(msgs.some((m) => m === `stdout#${p.pid}> dbg-line`), msgs.join('\n'));
@@ -255,7 +263,7 @@ describe('AbstractSubProcess', () => {
                 encoding: 'utf-8', pipeStdoutToFile: outFile, pipeStderrToFile: errFile,
             });
             p.start();
-            await p.promise;
+            await within(p.promise, 'the process to finish');
             const deadline = Date.now() + 2000;
             while (Date.now() < deadline) {
                 if (fs.existsSync(outFile) && fs.existsSync(errFile) &&

@@ -42,10 +42,7 @@ function collectWalk(w: BFsWalk) {
         w.on(type, (e: WalkEntity) => events.push({ type, relativePath: e.relativePath, path: e.path }));
     }
 
-    return new Promise<Ev[]>((resolve, reject) => {
-        w.once('end', () => resolve(events));
-        w.once('error', reject);
-    });
+    return once(w, 'end', { signal: AbortSignal.timeout(10_000) }).then(() => events);
 }
 
 async function iterAll(w: BFsWalk) {
@@ -156,7 +153,7 @@ describe('BFsWalk.walkOut', () => {
 
     it('walk() emits an error event for a missing path', async () => {
         const w = BFsWalk.walk(path.join(root, 'missing'));
-        const [err] = await once(w, 'error');
+        const [err] = await once(w, 'error', { signal: AbortSignal.timeout(10_000) });
         assert.equal(err.code, 'ENOENT');
     });
 

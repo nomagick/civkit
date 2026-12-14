@@ -356,7 +356,7 @@ describe('JSONParserStream (chunked input)', () => {
         parser.on('error', () => undefined);
         assert.doesNotThrow(() => parser.write(Buffer.from('{"a":1}')));
         parser.end();
-        await once(parser, 'end');
+        await once(parser, 'end', { signal: AbortSignal.timeout(10_000) });
         assert.deepEqual(JSONAccumulation.parse(events), { a: 1 });
     });
 
@@ -369,7 +369,7 @@ describe('JSONParserStream (chunked input)', () => {
         // split inside the emoji (bytes 13..16), then mix in string and empty chunks
         Readable.from([buf.subarray(0, 15), buf.subarray(15, 17), '', buf.subarray(17).toString('utf-8')], { objectMode: false })
             .pipe(parser);
-        await once(parser, 'end');
+        await once(parser, 'end', { signal: AbortSignal.timeout(10_000) });
         assert.deepEqual(JSONAccumulation.parse(events), JSON.parse(doc));
         const raws = events.filter((e) => e.event === 'raw').map((e: any) => e.data);
         assert.equal(raws.join(''), doc);
@@ -381,7 +381,7 @@ describe('JSONParserStream (chunked input)', () => {
         parser.resume();
         parser.write('{"a":');
         parser.end('}');
-        const [err] = await once(parser, 'error');
+        const [err] = await once(parser, 'error', { signal: AbortSignal.timeout(10_000) });
         assert.ok(err instanceof SyntaxError);
     });
 
@@ -397,7 +397,7 @@ describe('JSONParserStream (chunked input)', () => {
                 parser.on('data', (e) => events.push(e));
                 // byte-by-byte, so every multi-byte character is split
                 Readable.from(Array.from(bytes, (b) => Buffer.from([b]))).pipe(parser);
-                await once(parser, 'end');
+                await once(parser, 'end', { signal: AbortSignal.timeout(10_000) });
                 assert.equal(JSONAccumulation.parse(events).k, '日本語テキスト', encoding);
                 assert.equal(events.filter((e) => e.event === 'raw').map((e: any) => e.data).join(''), new TextDecoder(encoding).decode(bytes), encoding);
             }
@@ -408,7 +408,7 @@ describe('JSONParserStream (chunked input)', () => {
             const events: JSONParserEvent[] = [];
             parser.on('data', (e) => events.push(e));
             parser.end('{"k":"é"}');
-            await once(parser, 'end');
+            await once(parser, 'end', { signal: AbortSignal.timeout(10_000) });
             assert.deepEqual(JSONAccumulation.parse(events), { k: 'é' });
         });
 
@@ -487,7 +487,7 @@ describe('JSONAccumulation', () => {
             final = v;
         });
         Readable.from(events).pipe(acc);
-        await once(acc, 'end');
+        await once(acc, 'end', { signal: AbortSignal.timeout(10_000) });
 
         assert.deepEqual(final, { a: [1, 2], b: 'x' });
         assert.ok(pushed.length >= 1);
@@ -501,7 +501,7 @@ describe('JSONAccumulation', () => {
         acc.on('final', () => finals++);
         acc.resume();
         Readable.from(JSONParserStream.parse('{"a":1}', ABRUPT)).pipe(acc);
-        await once(acc, 'end');
+        await once(acc, 'end', { signal: AbortSignal.timeout(10_000) });
         assert.equal(finals, 0);
     });
 });

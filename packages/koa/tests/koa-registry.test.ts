@@ -22,6 +22,13 @@ import {
     startKoa, RunningServer, waitFor, buildMultipart, PNG_BYTES,
 } from './fixtures';
 
+/** Fails a wait that would otherwise hang; for waits once() cannot express. */
+function within<T>(wait: Promise<T>, what: string, ms = 10_000): Promise<T> {
+    return Promise.race([wait, new Promise<never>((_resolve, reject) => {
+        AbortSignal.timeout(ms).addEventListener('abort', () => reject(new Error(`timed out waiting for ${what}`)));
+    })]);
+}
+
 const tmpMgr = new TestTempFileManager();
 const asyncCtx = new TestAsyncContext();
 
@@ -811,9 +818,9 @@ describe('KoaRPCRegistry error mapping', () => {
         probe.aborted = Defer();
         const ac = new AbortController();
         const pending = fetch(`${srv.origin}/slow`, { method: 'POST', signal: ac.signal }).catch((err) => err);
-        await probe.entered.promise;
+        await within(probe.entered.promise, 'entered');
         ac.abort();
-        const reason = await probe.aborted.promise;
+        const reason = await within(probe.aborted.promise, 'aborted');
         assert.equal(reason, 'Connection closed by the other end.');
         assert.equal((await pending).name, 'AbortError');
     });
@@ -827,7 +834,7 @@ describe('KoaRPCRegistry error mapping', () => {
         assert.equal(Buffer.from(value!).toString(), 'first-chunk');
         ac.abort();
         await reader.read().catch(() => undefined);
-        await probe.infiniteDestroyed.promise;
+        await within(probe.infiniteDestroyed.promise, 'the stream to be destroyed');
         assert.ok(await waitFor(() => registry.logger.messages('warn').some((x) => x.startsWith('Response stream closed before readable ended'))));
     });
 });

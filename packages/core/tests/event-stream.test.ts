@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 
 import { EventStream } from '@civkit/core/event-stream';
 
@@ -7,10 +8,7 @@ async function render(items: any[]) {
     const s = new EventStream();
     const bufs: Buffer[] = [];
     s.on('data', (b: Buffer) => bufs.push(b));
-    const ended = new Promise((resolve, reject) => {
-        s.once('end', resolve);
-        s.once('error', reject);
-    });
+    const ended = once(s, 'end', { signal: AbortSignal.timeout(10_000) });
     for (const x of items) {
         s.write(x);
     }

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import path from 'node:path';
 import { isMainThread, threadId, Worker } from 'node:worker_threads';
 
@@ -215,7 +216,7 @@ describe('@Threaded round trips through worker_threads', () => {
         for (const w of workers) {
             registry.workers.set(w, { ongoingTasks: 0, openPorts: 0 });
         }
-        const exits = workers.map((w) => new Promise((resolve) => w.once('exit', resolve)));
+        const exits = workers.map((w) => once(w, 'exit', { signal: AbortSignal.timeout(10_000) }));
         registry.clearIdleWorkers();
         await Promise.all(exits);
         assert.equal(registry.workers.size, 0);

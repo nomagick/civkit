@@ -9,6 +9,13 @@ import {
     deepVectorizeForTransfer, detectSpecialTraits,
 } from '@civkit/core/pseudo-transfer';
 
+/** Fails a wait that would otherwise hang; for waits once() cannot express. */
+function within<T>(wait: Promise<T>, what: string, ms = 10_000): Promise<T> {
+    return Promise.race([wait, new Promise<never>((_resolve, reject) => {
+        AbortSignal.timeout(ms).addEventListener('abort', () => reject(new Error(`timed out waiting for ${what}`)));
+    })]);
+}
+
 class PT extends AbstractPseudoTransfer { }
 
 const SYM_DISPOSE: symbol = (Symbol as any).dispose;
@@ -28,12 +35,12 @@ afterEach(() => {
 async function roundTrip(data: any, sender = new PT(), receiver = new PT()): Promise<any> {
     const { port1, port2 } = new MessageChannel();
     openPorts.push(port1, port2);
-    const received = new Promise<any>((resolve) => {
+    const received = within(new Promise<any>((resolve) => {
         port2.once('message', (event) => {
             // Wrapped in a box so a top-level thenable is not flattened by the Promise machinery.
             resolve({ event, value: receiver.mangleTransferred(port2, event.data, event.dataProfiles) });
         });
-    });
+    }), 'a message');
     sender.transferOverTheWire(port1, { kind: 'return', data });
 
     const { value } = await received;
@@ -183,7 +190,7 @@ describe('AbstractPseudoTransfer bookkeeping', () => {
         const pt = new PT();
         const { port1, port2 } = new MessageChannel();
         openPorts.push(port1, port2);
-        const got = new Promise<any>((resolve) => port2.once('message', resolve));
+        const got = within(new Promise<any>((resolve) => port2.once('message', resolve)), 'a message');
         pt.transferOverTheWire(port1, { kind: 'return', data: { sym: Symbol('x') } });
         const msg = await got;
         assert.equal(msg.kind, 'throw');
@@ -325,7 +332,7 @@ describe('pseudo-transfer round trips over MessageChannel', () => {
         const ee = new EventEmitter();
         const out = await roundTrip({ ee });
         assert.ok(out.ee instanceof EventEmitter);
-        const got = new Promise<any[]>((resolve) => out.ee.once('ping', (...args: any[]) => resolve(args)));
+        const got = within(new Promise<any[]>((resolve) => out.ee.once('ping', (...args: any[]) => resolve(args))), 'ping');
         // Wait until the sender side has hooked emit() before firing.
         while (ee.emit === EventEmitter.prototype.emit) {
             await new Promise((r) => setImmediate(r));
@@ -521,10 +528,10 @@ describe('pseudo-transfer across a real worker thread', () => {
 
         try {
             const receiver = new PT();
-            const out = await new Promise<any>((resolve, reject) => {
+            const out = await within(new Promise<any>((resolve, reject) => {
                 worker.once('error', reject);
                 worker.once('message', (event) => resolve({ v: receiver.mangleTransferred(worker, event.data, event.dataProfiles) }));
-            }).then((x) => x.v);
+            }), 'the worker reply').then((x) => x.v);
 
             assert.notEqual(out.threadId, threadId);
             assert.equal(out.circ.self, out.circ);

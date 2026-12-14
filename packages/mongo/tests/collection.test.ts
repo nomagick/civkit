@@ -223,7 +223,7 @@ describe('AbstractMongoCappedCollection', () => {
         }
 
         async function next(stream: Readable) {
-            const [data] = await once(stream, 'data');
+            const [data] = await once(stream, 'data', { signal: AbortSignal.timeout(10_000) });
 
             return data;
         }
@@ -246,7 +246,7 @@ describe('AbstractMongoCappedCollection', () => {
             assert.equal((await p1)._id, id1);
 
             cursors[0].destroy();
-            await once(cursors[0], 'close');
+            await once(cursors[0], 'close', { signal: AbortSignal.timeout(10_000) });
             assert.equal(find.mock.callCount(), 2);
             assert.deepEqual(find.mock.calls[1].arguments[0], { kind: 'a', _id: { $gt: id1 } });
 
@@ -256,7 +256,7 @@ describe('AbstractMongoCappedCollection', () => {
             assert.equal((await p2)._id, id2);
 
             tail.destroy();
-            await once(cursors[1], 'close');
+            await once(cursors[1], 'close', { signal: AbortSignal.timeout(10_000) });
             await new Promise((r) => setImmediate(r));
             assert.equal(find.mock.callCount(), 2, 'no more rotation after the tail is closed');
         });
@@ -269,10 +269,10 @@ describe('AbstractMongoCappedCollection', () => {
             cursors[0].write({ _id: 5 });
             await p;
             cursors[0].destroy();
-            await once(cursors[0], 'close');
+            await once(cursors[0], 'close', { signal: AbortSignal.timeout(10_000) });
             assert.deepEqual(find.mock.calls[1]!.arguments[0], { _id: { $gte: 1 } });
             tail.destroy();
-            await once(tail, 'close');
+            await once(tail, 'close', { signal: AbortSignal.timeout(10_000) });
         });
     });
 });

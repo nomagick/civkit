@@ -1,5 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,10 +38,7 @@ function collectWalk(w: FsWalk) {
         w.on(type, (e: WalkEntity) => events.push({ type, relativePath: e.relativePath, path: e.path }));
     }
 
-    return new Promise<typeof events>((resolve, reject) => {
-        w.once('end', () => resolve(events));
-        w.once('error', reject);
-    });
+    return once(w, 'end', { signal: AbortSignal.timeout(10_000) }).then(() => events);
 }
 
 describe('FsWalk.walkOut', () => {

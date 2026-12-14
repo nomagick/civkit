@@ -498,7 +498,7 @@ describe('AbstractX509Manager: watching', () => {
 
         const clear = mock.fn();
         m.on('clear-watchers', clear);
-        const closes = watchers.map((w) => once(w, 'close'));
+        const closes = watchers.map((w) => once(w, 'close', { signal: AbortSignal.timeout(10_000) }));
         m.stopWatching();
         await Promise.all(closes);
         assert.equal(m.dirWatchers.size, 0);
@@ -556,7 +556,7 @@ describe('AbstractX509Manager: watching', () => {
             await new Promise((r) => setImmediate(r));
             assert.equal(update.mock.callCount(), 0);
 
-            const updated = once(m, 'update');
+            const updated = once(m, 'update', { signal: AbortSignal.timeout(10_000) });
             mock.timers.tick(1);
             const [certs, where] = await updated;
             assert.equal(where, dir);
