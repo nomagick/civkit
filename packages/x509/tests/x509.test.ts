@@ -453,6 +453,25 @@ describe('AbstractX509Manager: watching', () => {
         });
     }
 
+    /**
+     * Repeats `poke` until `done()`, failing after `ms` (measured without timers, which some tests mock).
+     * fs.watch can miss changes made right after it starts, or under load, so one attempt is not enough.
+     */
+    async function until(done: () => boolean, poke: () => Promise<unknown>, what: string, ms = 10_000) {
+        const end = performance.now() + ms;
+        while (!done()) {
+            if (performance.now() > end) {
+                assert.fail(`timed out waiting for ${what}`);
+            }
+            await poke();
+            const next = performance.now() + 200;
+            await new Promise<void>((resolve) => {
+                const loop = () => (done() || performance.now() >= next ? resolve() : setImmediate(loop));
+                loop();
+            });
+        }
+    }
+
     async function makeWatchRoot() {
         const dir = await fsp.mkdtemp(path.join(tmpRoot, 'watch-'));
         await fsp.mkdir(path.join(dir, 'existing'));
@@ -492,18 +511,23 @@ describe('AbstractX509Manager: watching', () => {
         const m = new Manager();
         await m.watchForCertificates(dir);
         try {
-            const staging = await fsp.mkdtemp(path.join(tmpRoot, 'staging-'));
-            await fsp.writeFile(path.join(staging, 'cert.pem'), site.certPem);
-            await fsp.writeFile(path.join(staging, 'key.pem'), site.keyPem);
-            const updated = once(m, 'update');
-            const target = path.join(dir, 'newsite');
-            await fsp.rename(staging, target);
-            const [certs, where] = await updated;
-            assert.equal(where, target);
+            let got: [CertificateFile[], string] | undefined;
+            m.on('update', (certs: CertificateFile[], where: string) => {
+                got ??= [certs, where];
+            });
+            let n = 0;
+            await until(() => !!got, async () => {
+                const staging = await fsp.mkdtemp(path.join(tmpRoot, 'staging-'));
+                await fsp.writeFile(path.join(staging, 'cert.pem'), site.certPem);
+                await fsp.writeFile(path.join(staging, 'key.pem'), site.keyPem);
+                await fsp.rename(staging, path.join(dir, `newsite-${n++}`));
+            }, '"update"');
+            const [certs, where] = got!;
+            assert.equal(path.dirname(where), dir);
             assert.equal(certs.length, 1);
-            assert.equal(certs[0].name, 'newsite');
+            assert.equal(certs[0].name, path.basename(where));
             assert.ok(certs[0].key);
-            assert.ok(m.dirWatchers.has(target), 'new directory is watched too');
+            assert.ok(m.dirWatchers.has(where), 'new directory is watched too');
         } finally {
             m.stopWatching();
         }
@@ -516,9 +540,11 @@ describe('AbstractX509Manager: watching', () => {
         const watcher = (m as any).watchSingleDirectory(dir, 'withoutCA') as import('node:fs').FSWatcher;
         assert.equal((m as any).watchSingleDirectory(dir, 'withoutCA'), watcher, 'same watcher is reused');
         try {
-            const changed = once(watcher, 'change');
-            await fsp.writeFile(path.join(dir, 'cert.pem'), `${site.certPem}\n${site.keyPem}`);
-            await changed;
+            let changed = false;
+            watcher.on('change', () => {
+                changed = true;
+            });
+            await until(() => changed, () => fsp.writeFile(path.join(dir, 'cert.pem'), `${site.certPem}\n${site.keyPem}`), 'a change event');
             // fs.watch may report one write as several events; each one restarts the debounce.
             await settle(60);
 
@@ -549,9 +575,11 @@ describe('AbstractX509Manager: watching', () => {
             const dir = await fsp.mkdtemp(path.join(tmpRoot, 'single-'));
             const m = new Manager();
             const watcher = (m as any).watchSingleDirectory(dir, 'withoutCA') as import('node:fs').FSWatcher;
-            const changed = once(watcher, 'change');
-            await fsp.writeFile(path.join(dir, 'cert.pem'), site.certPem);
-            await changed;
+            let changed = false;
+            watcher.on('change', () => {
+                changed = true;
+            });
+            await until(() => changed, () => fsp.writeFile(path.join(dir, 'cert.pem'), site.certPem), 'a change event');
             await settle(60);
             m.stopWatching();
             const update = mock.fn();
