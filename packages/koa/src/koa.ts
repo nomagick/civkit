@@ -10,7 +10,7 @@ import type { Context, Middleware } from 'koa';
 import Koa from 'koa';
 import compose from 'koa-compose';
 
-import bodyParser from 'koa-bodyparser';
+import { bodyParser } from '@koa/bodyparser';
 import {
     AbstractTempFileManger,
     mimeOf,
@@ -43,7 +43,7 @@ import { humanReadableDataSize } from '@civkit/core/readability';
 import { marshalErrorLike } from '@civkit/core/lang';
 import { AbstractAsyncContext, parseTraceparent00, setupTraceCtx } from '@civkit/core/async-context';
 import { TrieRouter } from '@civkit/core/trie-router';
-import http, { IncomingHttpHeaders } from 'http';
+import http, { IncomingHttpHeaders, METHODS } from 'http';
 import type http2 from 'http2';
 export { UploadedFile } from '@civkit/fs';
 
@@ -88,7 +88,7 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
 
     _RESPONSE_STREAM_MODE: 'direct' | 'koa' = 'koa';
 
-    koaMiddlewares = [
+    koaMiddlewares: Middleware[] = [
         this.__basicErrorHandler.bind(this),
         this.__CORSAllowAllMiddleware,
         this.__bodyParser.bind(this),
@@ -106,6 +106,8 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
             textLimit: this._BODY_PARSER_LIMIT,
             jsonLimit: this._BODY_PARSER_LIMIT,
             xmlLimit: this._BODY_PARSER_LIMIT,
+            // Parse bodies of every method (the default is only POST/PUT/PATCH): routes may use any method.
+            parsedMethods: METHODS,
         });
 
         return this.__bodyParserInstance(ctx, next);

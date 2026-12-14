@@ -80,6 +80,11 @@ class TestHost extends RPCHost {
         return { id, input: plainInput(reflect.input) };
     }
 
+    @Method({ name: 'user.remove', proto: { http: { action: 'DELETE', path: '/users/:id' } } })
+    removeUser(@Param('id') id: string, @RPCReflect() reflect: RPCReflection) {
+        return { id, input: plainInput(reflect.input) };
+    }
+
     @Method({ name: 'files.fetch', proto: { http: { action: ['GET', 'HEAD'], path: '/files/::rest' } } })
     fetchFile(@Param('rest') rest: string) {
         return { rest };
@@ -322,6 +327,18 @@ describe('KoaRPCRegistry routing', () => {
         const r3 = await post('/rpc/nested.deep.echo', { c: 3 });
         assert.equal(r3.status, 200);
         assert.deepEqual(await json(r3), { input: { c: 3 }, name: 'nested.deep.echo' });
+    });
+
+    it('parses JSON bodies of non-POST methods too (DELETE here)', async () => {
+        const r = await fetch(`${srv.origin}/users/7`, {
+            method: 'DELETE',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ reason: 'spam' }),
+        });
+        assert.equal(r.status, 200);
+        const body = await json(r);
+        assert.equal(body.id, '7');
+        assert.equal(body.input.reason, 'spam');
     });
 
     it('answers 404 for unknown paths', async () => {
@@ -669,10 +686,11 @@ describe('KoaRPCRegistry output handling', () => {
         assert.equal(await r.text(), '<b>hi</b>');
     });
 
-    it('a null result is an empty 204 (Koa semantics)', async () => {
+    it('a null result is serialized as JSON null (Koa 3, same as express)', async () => {
         const r = await post('/out/null');
-        assert.equal(r.status, 204);
-        assert.equal(await r.text(), '');
+        assert.equal(r.status, 200);
+        assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8');
+        assert.equal(await r.text(), 'null');
     });
 
     it('_RESPONSE_STREAM_MODE "direct" pipes streams and blobs straight into the response', async () => {

@@ -14,9 +14,9 @@
         "!build/.tsbuildinfo"
     ],
     "dependencies": {
+        "@koa/bodyparser": "^6.1.0",
         "busboy": "^1.6.0",
-        "koa": "^2.15.4",
-        "koa-bodyparser": "^4.4.1",
+        "koa": "^3.3.0",
         "koa-compose": "^4.1.0",
         "tslib": "^2.9.1"
     },
@@ -27,8 +27,7 @@
     },
     "devDependencies": {
         "@types/busboy": "^1.5.5",
-        "@types/koa": "^2.15.4",
-        "@types/koa-bodyparser": "^4.3.13",
+        "@types/koa": "^3.0.6",
         "@types/koa-compose": "^3.2.9"
     },
     "engines": {
