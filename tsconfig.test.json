@@ -21,6 +21,7 @@
         { "path": "packages/express" },
         { "path": "packages/mongo" },
         { "path": "packages/minio" },
+        { "path": "packages/s3" },
         { "path": "packages/x509" },
         { "path": "packages/smtp" },
         { "path": "packages/zod" },

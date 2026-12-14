@@ -1,0 +1,26 @@
+{
+    "name": "@civkit/s3",
+    "version": "1.0.0",
+    "description": "civkit object storage on S3-compatible services, without an S3 SDK",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "main": "build/object-storage.js",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "dependencies": {
+        "tslib": "^2.9.1"
+    },
+    "peerDependencies": {
+        "@civkit/core": "^1.0.0",
+        "@civkit/fs": "^1.0.0"
+    },
+    "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+    }
+}
