@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net, { AddressInfo } from 'node:net';
 
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import type { SMTPServer, SMTPServerOptions, SMTPServerSession } from 'smtp-server';
 import { AbstractSMTPServerService, AbstractSMTPSenderService, Mail, SMTPConfig } from '@civkit/smtp';
 import { AbstractX509Manager, CertificateFile, x509 } from '@civkit/x509';
@@ -102,7 +102,7 @@ let tmpRoot: string;
 let caPem: string;
 let x509Mgr: X509;
 let tmpFiles: TmpFiles;
-const transports: nodemailer.Transporter[] = [];
+const transports: Transporter[] = [];
 
 function portOf(server: SMTPServer) {
     return ((server as any).server.address() as AddressInfo).port;

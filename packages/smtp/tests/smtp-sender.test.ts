@@ -5,7 +5,7 @@ import { KeyObject, webcrypto } from 'node:crypto';
 import net, { AddressInfo } from 'node:net';
 import dnsp from 'node:dns/promises';
 
-import nodemailer from 'nodemailer';
+import nodemailer, { type SendMailOptions } from 'nodemailer';
 import { SMTPServer, SMTPServerOptions } from 'smtp-server';
 import { which } from '@civkit/core';
 import { AbstractSMTPSenderService, SMTPConfig } from '@civkit/smtp';
@@ -29,10 +29,10 @@ class Sender extends AbstractSMTPSenderService {
         super();
     }
     // expose protected helpers
-    categorizePublic(opts: nodemailer.SendMailOptions) {
+    categorizePublic(opts: SendMailOptions) {
         return this.categorize(opts);
     }
-    countPublic(opts: nodemailer.SendMailOptions) {
+    countPublic(opts: SendMailOptions) {
         return this.countRecipients(opts);
     }
 }
@@ -198,6 +198,22 @@ describe('AbstractSMTPSenderService: parsing helpers', () => {
         assert.deepEqual(groups['y.com'], {
             from: 'me@home.com', subject: 'S', to: ['b@y.com'], cc: undefined, bcc: [{ name: 'D', address: 'd@y.com' }],
         });
+    });
+
+    it('categorize() and countRecipients() flatten nested arrays and expand address groups', () => {
+        const opts = {
+            to: [['a@x.com', ['b@y.com']], { name: 'Team', group: [{ address: 'c@x.com' }, 'd@y.com'] }],
+            cc: { name: 'No address' },
+        } as SendMailOptions;
+        assert.equal(s.countPublic(opts), 5);
+        const groups = s.categorizePublic(opts);
+        assert.deepEqual(groups['x.com'].to, ['a@x.com', { address: 'c@x.com' }]);
+        assert.deepEqual(groups['y.com'].to, ['b@y.com', 'd@y.com']);
+        assert.equal(groups['x.com'].cc, undefined);
+    });
+
+    it('parseEmail() returns undefined for an address object without an address', () => {
+        assert.equal(s.parseEmail({ name: 'Nobody' }), undefined);
     });
 
     it('categorize() throws without valid recipients', () => {

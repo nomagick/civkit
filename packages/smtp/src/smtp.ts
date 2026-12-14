@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
+import type { Address, SendMailOptions, Transporter } from 'nodemailer';
 import { SMTPServer, SMTPServerOptions, SMTPServerDataStream, SMTPServerSession } from 'smtp-server';
-import type { Address } from 'nodemailer/lib/mailer';
 import type tls from 'tls';
 import _ from '@civkit/core/lodash';
 import dnsp from 'dns/promises';
@@ -30,12 +30,27 @@ const SMTP_STARTTLS_PORT = 587;
 const SMTP_PORT = 25;
 const ALTERNATIVE_SMTP_PORT = 2525;
 
+/** to/cc/bcc as a flat list: nested arrays flattened, address groups expanded into their members. */
+function flattenRecipients(input: SendMailOptions['to']): Array<string | Address> {
+    if (!input) {
+        return [];
+    }
+    if (Array.isArray(input)) {
+        return input.flatMap(flattenRecipients);
+    }
+    if (typeof input === 'object' && input.group) {
+        return input.group.flatMap(flattenRecipients);
+    }
+
+    return [input];
+}
+
 export abstract class AbstractSMTPSenderService extends AsyncService {
     protected abstract logger: LoggerInterface;
 
-    TATransport?: nodemailer.Transporter;
+    TATransport?: Transporter;
 
-    transportCache: Map<string, Promise<nodemailer.Transporter>> = new Map();
+    transportCache: Map<string, Promise<Transporter>> = new Map();
 
     abstract config: SMTPConfig;
 
@@ -114,7 +129,7 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
         return this.TATransport;
     }
 
-    parseEmail(input: string | { name?: string; address: string; }) {
+    parseEmail(input: string | Address) {
         let address = typeof input === 'string' ? input : input.address;
         let displayName = typeof input === 'string' ? undefined : input.name;
         if (typeof input == 'string') {
@@ -125,6 +140,9 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
             }
         }
 
+        if (!address) {
+            return undefined;
+        }
         const domain = address.split('@')[1];
 
         if (!domain) {
@@ -162,7 +180,7 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
                     { port: SMTPS_PORT, secure: true },
                     { port: SMTP_STARTTLS_PORT, requireTLS: true },
                 ].map(async (x) => {
-                    let transport: nodemailer.Transporter | undefined;
+                    let transport: Transporter | undefined;
                     try {
                         transport = nodemailer.createTransport({
                             host: targetHost,
@@ -230,7 +248,7 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
         return deferred.promise;
     }
 
-    async sendMail(inputMailOptions: nodemailer.SendMailOptions, serverName?: string) {
+    async sendMail(inputMailOptions: SendMailOptions, serverName?: string) {
         const mailOptions = {
             ...inputMailOptions,
             from: inputMailOptions.from || this.config?.from,
@@ -262,7 +280,7 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
         return r;
     }
 
-    protected categorize(mailOptions: nodemailer.SendMailOptions): Record<string, nodemailer.SendMailOptions> {
+    protected categorize(mailOptions: SendMailOptions): Record<string, SendMailOptions> {
         type CategoryType = {
             to?: Array<string | Address>;
             cc?: Array<string | Address>;
@@ -280,12 +298,7 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
 
         let nrcpts = 0;
         for (const x of ['to', 'cc', 'bcc'] as const) {
-            const inputRcpts = mailOptions[x];
-            if (!inputRcpts) {
-                continue;
-            }
-            const rcpts = Array.isArray(inputRcpts) ? inputRcpts : [inputRcpts];
-            for (const rcpt of rcpts) {
+            for (const rcpt of flattenRecipients(mailOptions[x])) {
                 const parsed = this.parseEmail(rcpt);
                 if (!parsed) {
                     continue;
@@ -313,14 +326,10 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
         });
     }
 
-    protected countRecipients(opts: nodemailer.SendMailOptions) {
+    protected countRecipients(opts: SendMailOptions) {
         let i = 0;
         for (const x of ['to', 'cc', 'bcc'] as const) {
-            if (Array.isArray(opts[x])) {
-                i += (opts[x] as any[]).length;
-            } else if (opts[x]) {
-                i += 1;
-            }
+            i += flattenRecipients(opts[x]).length;
         }
 
         return i;
@@ -331,9 +340,9 @@ export abstract class AbstractSMTPSenderService extends AsyncService {
 export abstract class AbstractSMTPServerService extends AsyncService {
     protected abstract logger: LoggerInterface;
 
-    TATransport?: nodemailer.Transporter;
+    TATransport?: Transporter;
 
-    transportCache: Map<string, Promise<nodemailer.Transporter>> = new Map();
+    transportCache: Map<string, Promise<Transporter>> = new Map();
 
     protected abstract config: SMTPConfig;
     protected abstract x509: AbstractX509Manager;
