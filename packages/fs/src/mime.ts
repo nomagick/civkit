@@ -224,9 +224,40 @@ export interface MIMEVec {
     attrs?: { [k: string]: string; };
 }
 
-const CONTENT_TYPE_RE =
-    // eslint-disable-next-line no-useless-escape
-    /^((?:[0-9A-Za-z]+)|\*)\/(\*|(?:\b[0-9A-Za-z\-_]+(?:\-?\b[0-9A-Za-z\-_]+\b)*(?:\.\b[0-9A-Za-z\-_]+\b(?:\-\b[0-9A-Za-z\-_]+\b)*)*))(?:\+?(\b[0-9A-Za-z\-_\.]+\b))?(?:;\s*(.*?))?$/;
+function isWordCode(c: number) {
+    return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+}
+
+/** Non-empty token of [0-9A-Za-z_] (and `-`, only when allowHyphen), not starting or ending with `-` */
+function isToken(str: string, allowHyphen: boolean) {
+    const n = str.length;
+    if (!n) {
+        return false;
+    }
+    for (let i = 0; i < n; i++) {
+        const c = str.charCodeAt(i);
+        if (isWordCode(c)) {
+            continue;
+        }
+        if (allowHyphen && c === 45 && i > 0 && i < n - 1) {
+            continue;
+        }
+        return false;
+    }
+
+    return true;
+}
+
+/** Dot separated tokens, e.g. `vnd.api`, `x-www-form-urlencoded` */
+function isDottedToken(str: string) {
+    for (const seg of str.split('.')) {
+        if (!isToken(seg, true)) {
+            return false;
+        }
+    }
+
+    return true;
+}
 
 export function restoreContentType(mimeVec: MIMEVec) {
     if (!mimeVec) {
@@ -247,23 +278,49 @@ export function restoreContentType(mimeVec: MIMEVec) {
 }
 
 export function parseContentType(mimeStr: string): MIMEVec | null {
-    const r = CONTENT_TYPE_RE.exec(mimeStr);
-    if (!r) {
+    // Linear scan with indexOf/slice only, no regexp is ever executed on the untrusted input.
+    if (typeof mimeStr !== 'string') {
         return null;
     }
-    const [, mediaType, subType, suffix, typeParamText] = r;
+    const slashAt = mimeStr.indexOf('/');
+    if (slashAt < 0) {
+        return null;
+    }
+    const mediaType = mimeStr.slice(0, slashAt);
+    if (mediaType !== '*' && !isToken(mediaType, false)) {
+        return null;
+    }
+
+    const semiAt = mimeStr.indexOf(';', slashAt + 1);
+    const typeParamText = semiAt < 0 ? '' : mimeStr.slice(semiAt + 1);
+    if (semiAt >= 0) {
+        for (let i = 0; i < typeParamText.length; i++) {
+            const c = typeParamText.charCodeAt(i);
+            // Same as `.` in regexp: line terminators are not allowed
+            if (c === 10 || c === 13 || c === 0x2028 || c === 0x2029) {
+                return null;
+            }
+        }
+    }
+
+    const body = mimeStr.slice(slashAt + 1, semiAt < 0 ? undefined : semiAt);
+    const plusAt = body.indexOf('+');
+    const subType = plusAt < 0 ? body : body.slice(0, plusAt);
+    const suffix = plusAt < 0 ? undefined : body.slice(plusAt + 1);
+    if (subType !== '*' && !isDottedToken(subType)) {
+        return null;
+    }
+    if (suffix !== undefined && !isDottedToken(suffix)) {
+        return null;
+    }
+
     const attrs: { [k: string]: string; } = {};
-    if (typeParamText) {
-        const paramVecs = typeParamText.split(/\s*;\s*/);
-        for (const vec of paramVecs) {
-            if (!vec) {
-                continue;
-            }
-            const [k, _v] = vec.split(/\s*=\s*/);
-            const v = _.trim(_v, '" \t\n');
-            if (k && v) {
-                attrs[k.toLowerCase()] = v;
-            }
+    for (const vec of typeParamText.split(';')) {
+        const [k, _v] = vec.split('=');
+        const key = k?.trim();
+        const v = _.trim(_v, '" \t\n');
+        if (key && v) {
+            attrs[key.toLowerCase()] = v;
         }
     }
 
