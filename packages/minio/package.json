@@ -13,6 +13,9 @@
         "build",
         "!build/.tsbuildinfo"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "dependencies": {
         "minio": "^8.0.7",
         "tslib": "^2.9.1"

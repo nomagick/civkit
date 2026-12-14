@@ -13,6 +13,9 @@
         "build",
         "!build/.tsbuildinfo"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "exports": {
         ".": "./build/index.js",
         "./abstract/sub-process": "./build/civ-abstract/sub-process.js",

@@ -3,10 +3,13 @@
 //
 //   node scripts/publication.js check                 verify manifests against the built code (run after `npm run build`)
 //   node scripts/publication.js version               copy the root version into every package, siblings as ^<major>
-//   node scripts/publication.js audit [--audit-level low]
+//   node scripts/publication.js audit [--audit-level low] [--ack-audit @civkit/a,@civkit/b]
 //                                                     npm audit each package in its own dir under build/audit/<pkg>/
-//   node scripts/publication.js publish [--tag beta] [--dry-run] [--audit-level low]
+//   node scripts/publication.js publish [--tag beta] [--dry-run] [--audit-level low] [--ack-audit ...]
 //                                                     check + audit everything first, then publish in dependency order
+//
+// --ack-audit accepts the audit failures of the named packages (still reported, no longer blocking).
+// --dry-run never stops at the audit, so every tarball is listed; it exits non-zero on unacknowledged failures.
 //
 // Lockstep versioning: every package carries the root package.json version, and depends on its
 // siblings as peers on the same major (^1.0.0 allows any 1.x), so a project ends up with one copy
@@ -163,6 +166,9 @@ function check() {
     const pkgs = loadPackages();
     const problems = [];
     for (const [name, { dir, manifest }] of pkgs) {
+        if (manifest.publishConfig?.access !== 'public') {
+            problems.push(`${name}: publishConfig.access must be "public" (scoped packages default to restricted)`);
+        }
         if (manifest.version !== rootPkg.version) {
             problems.push(`${name}: version ${manifest.version}, root is ${rootPkg.version} (run "version")`);
         }
@@ -237,6 +243,12 @@ function version() {
 function audit(args) {
     const level = optionValue(args, '--audit-level') || 'low';
     const pkgs = loadPackages();
+    const acked = new Set((optionValue(args, '--ack-audit') || '').split(',').map((x) => x.trim()).filter(Boolean));
+    for (const name of acked) {
+        if (!pkgs.has(name)) {
+            fail(`--ack-audit names ${name}, which is not a workspace package`);
+        }
+    }
     const failed = [];
     for (const name of publishOrder(pkgs)) {
         const { manifest } = pkgs.get(name);
@@ -263,16 +275,34 @@ function audit(args) {
             failed.push(name);
         }
     }
-    if (failed.length) {
-        fail(`npm audit failed (level ${level}) for: ${failed.join(', ')}`);
+    const accepted = failed.filter((name) => acked.has(name));
+    const blocking = failed.filter((name) => !acked.has(name));
+    if (accepted.length) {
+        console.error(`publication: audit failures acknowledged for: ${accepted.join(', ')}`);
     }
-    console.log('\naudit passed for every package');
+    const unneeded = [...acked].filter((name) => !failed.includes(name));
+    if (unneeded.length) {
+        console.error(`publication: --ack-audit not needed for (audit passed): ${unneeded.join(', ')}`);
+    }
+    if (blocking.length) {
+        const msg = `npm audit failed (level ${level}) for: ${blocking.join(', ')} (acknowledge with --ack-audit)`;
+        if (args.includes('--dry-run')) {
+            // A rehearsal reports the failure and carries on, so every tarball still gets listed.
+            console.error(`publication: ${msg}`);
+
+            return blocking;
+        }
+        fail(msg);
+    }
+    console.log(accepted.length ? '\naudit passed, with acknowledged failures' : '\naudit passed for every package');
+
+    return [];
 }
 
 function publish(args) {
     // Check and audit everything first, so nothing goes out half released.
     check();
-    audit(args);
+    const auditFailures = audit(args);
     const tag = optionValue(args, '--tag') || 'latest';
     const extra = args.includes('--dry-run') ? ['--dry-run'] : [];
     const pkgs = loadPackages();
@@ -281,6 +311,9 @@ function publish(args) {
         fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(dir, 'LICENSE'));
         console.log(`\n==> publish ${name}`);
         execFileSync('npm', ['publish', '--access', 'public', '--tag', tag, ...extra], { cwd: dir, stdio: 'inherit' });
+    }
+    if (auditFailures.length) {
+        fail(`dry run done, but a real publish would stop: npm audit failed for ${auditFailures.join(', ')}`);
     }
 }
 
@@ -300,5 +333,5 @@ switch (cmd) {
         break;
     default:
         fail('usage: publication.js check | version | audit [--audit-level <level>] | ' +
-            'publish [--tag <tag>] [--dry-run] [--audit-level <level>]');
+            'publish [--tag <tag>] [--dry-run] [--audit-level <level>] [--ack-audit <names>]');
 }

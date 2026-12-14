@@ -13,6 +13,9 @@
         "build",
         "!build/.tsbuildinfo"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "dependencies": {
         "node-schedule": "^2.1.2",
         "tslib": "^2.9.1"

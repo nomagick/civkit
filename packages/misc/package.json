@@ -15,6 +15,9 @@
         "wasm/chardetng.wasm",
         "wasm/THIRD-PARTY-NOTICES"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "exports": {
         ".": "./build/index.js",
         "./encoding": "./build/encoding.js",

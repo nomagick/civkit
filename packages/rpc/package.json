@@ -13,6 +13,9 @@
         "build",
         "!build/.tsbuildinfo"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "exports": {
         ".": "./build/index.js",
         "./nd-json": "./build/nd-json.js",

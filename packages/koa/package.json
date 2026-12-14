@@ -13,6 +13,9 @@
         "build",
         "!build/.tsbuildinfo"
     ],
+    "publishConfig": {
+        "access": "public"
+    },
     "dependencies": {
         "@koa/bodyparser": "^6.1.0",
         "busboy": "^1.6.0",
