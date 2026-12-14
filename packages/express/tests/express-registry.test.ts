@@ -355,6 +355,11 @@ describe('ExpressRegistry routing', () => {
         assert.equal((await json(r2)).id, 'from-path');
     });
 
+    it('parses query strings the Express 5 way: repeated keys become arrays, brackets stay literal', async () => {
+        const r = await fetch(`${srv.origin}/users/7?x=1&x=2&a[b]=1&c[]=2&c[]=3`);
+        assert.deepEqual((await json(r)).input, { id: '7', x: ['1', '2'], 'a[b]': '1', 'c[]': ['2', '3'] });
+    });
+
     it('accepts an array of http actions case-insensitively and skips unknown verbs', async () => {
         for (const method of ['GET', 'PUT', 'POST']) {
             const r = await fetch(`${srv.origin}/multi`, { method });
