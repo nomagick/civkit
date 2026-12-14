@@ -1,6 +1,6 @@
 import fs from 'fs';
 
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 
 // libmagic flags: MAGIC_SYMLINK | MAGIC_MIME (type + encoding) | MAGIC_NO_CHECK_COMPRESS
 const MAGIC_SYMLINK = 0x0000002;

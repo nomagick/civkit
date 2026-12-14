@@ -19,9 +19,8 @@
         "./threaded": "./build/threaded.js"
     },
     "dependencies": {
-        "lodash": "^4.17.21",
-        "reflect-metadata": "^0.1.13",
-        "tslib": "^2.5.0"
+        "reflect-metadata": "^0.1.14",
+        "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0",

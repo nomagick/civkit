@@ -5,6 +5,7 @@ import * as utils from './utils';
 export * from './decorators';
 export * from './lib';
 export * from './utils';
+export { default as _ } from './lodash';
 
 export default {
     decorators,

@@ -16,7 +16,7 @@ import {
 } from "@civkit/core/coercible";
 import type { Combine as _Combine, MangledConstructor } from '@civkit/core/coercible';
 import { chainEntriesDesc, chainEntriesSimple, reverseObjectKeys } from '@civkit/core/lang';
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 
 export interface InternalAdditionalPropOptionsWithZod<T> extends InternalAdditionalPropOptions<T> {
     zod?: ZodObject<any> | ZodArray<any> | ZodUnion<any> | ZodIntersection<any, any>;

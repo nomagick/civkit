@@ -96,7 +96,7 @@ async function startMTA(opts: Partial<SMTPServerOptions> = {}) {
         closeTimeout: 100,
         logger: false,
         onAuth(auth, _session, cb) {
-            auths.push({ username: auth.username, password: auth.password });
+            auths.push({ username: auth.username, password: auth.password ?? undefined });
             cb(null, { user: auth.username });
         },
         onData(stream, session, cb) {

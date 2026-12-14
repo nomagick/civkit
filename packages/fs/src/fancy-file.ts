@@ -16,7 +16,7 @@ import {
 
 import { URL, fileURLToPath } from 'url';
 import { ReadableStream } from 'stream/web';
-import { isTypedArray } from 'lodash';
+import { isTypedArray } from '@civkit/core/lodash';
 
 const PEEK_BUFFER_SIZE = 32 * 1024;
 

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 
 import { cpus } from 'node:os';
 import { isMainThread, Worker, parentPort, workerData, MessageChannel, threadId } from 'node:worker_threads';

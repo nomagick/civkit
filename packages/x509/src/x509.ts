@@ -4,7 +4,7 @@ import { LoggerInterface } from '@civkit/core/logger';
 import fsp from 'fs/promises';
 import fs from 'fs';
 import path from 'path';
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import {
     BasicConstraintsExtension,
     Extension,

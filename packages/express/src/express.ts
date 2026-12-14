@@ -4,7 +4,7 @@ import http, { IncomingHttpHeaders } from 'http';
 import type http2 from 'http2';
 import { randomBytes } from 'crypto';
 
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import busboy from 'busboy';
 import express from 'express';
 

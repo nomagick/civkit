@@ -14,10 +14,9 @@
         "!build/.tsbuildinfo"
     ],
     "dependencies": {
-        "lodash": "^4.17.21",
         "nodemailer": "^9.1.1",
-        "smtp-server": "^3.19.1",
-        "tslib": "^2.5.0"
+        "smtp-server": "^3.21.12",
+        "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0",
@@ -25,7 +24,7 @@
         "@civkit/x509": "^1.0.0"
     },
     "devDependencies": {
-        "@types/nodemailer": "^8.0.1",
+        "@types/nodemailer": "^8.0.2",
         "@types/smtp-server": "^3.5.13"
     },
     "engines": {

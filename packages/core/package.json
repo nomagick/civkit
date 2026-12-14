@@ -52,6 +52,7 @@
         "./event-stream": "./build/utils/event-stream.js",
         "./file-system": "./build/utils/file-system.js",
         "./lang": "./build/utils/lang.js",
+        "./lodash": "./build/lodash.js",
         "./path": "./build/utils/path.js",
         "./property-injector": "./build/utils/property-injector.js",
         "./readability": "./build/utils/readability.js",
@@ -64,15 +65,13 @@
         "./which": "./build/utils/which.js"
     },
     "dependencies": {
+        "@types/lodash": "^4.17.28",
         "lodash": "^4.17.21",
-        "reflect-metadata": "^0.1.13",
-        "tslib": "^2.5.0"
+        "reflect-metadata": "^0.1.14",
+        "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "tsyringe": "^4"
-    },
-    "devDependencies": {
-        "@types/lodash": "^4.14.194"
     },
     "engines": {
         "node": ">=18"

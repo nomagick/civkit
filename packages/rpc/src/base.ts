@@ -17,7 +17,7 @@ import {
 import { isPrimitiveLike, marshalErrorLike } from '@civkit/core/lang';
 import { Readable, isReadable } from 'stream';
 import { RPCOptions } from './registry';
-import _, { get } from 'lodash';
+import _, { get } from '@civkit/core/lodash';
 
 export const RPC_CALL_ENVIRONMENT = Symbol('RPCEnv');
 export const RPC_REFLECT = Symbol('RPCReflect');

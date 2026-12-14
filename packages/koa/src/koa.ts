@@ -1,5 +1,5 @@
 
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import busboy from 'busboy';
 
 import os from 'os';

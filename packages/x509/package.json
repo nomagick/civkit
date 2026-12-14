@@ -14,9 +14,8 @@
         "!build/.tsbuildinfo"
     ],
     "dependencies": {
-        "@peculiar/x509": "^1.9.3",
-        "lodash": "^4.17.21",
-        "tslib": "^2.5.0"
+        "@peculiar/x509": "^1.14.3",
+        "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0"

@@ -13,7 +13,7 @@ import {
 } from '@civkit/core/coercible';
 import { RestParameters, shallowDetectRestParametersKeys } from './magic';
 import { extractMeta, extractTransferProtocolMeta, TransferProtocolMetadata } from './meta';
-import { get } from 'lodash';
+import { get } from '@civkit/core/lodash';
 import { NATIVE_CLASS_PROTOTYPES } from '@civkit/core/lang';
 
 const NOTHING = Symbol('NOTHING');

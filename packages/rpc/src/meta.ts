@@ -1,4 +1,4 @@
-import _, { cloneDeep } from 'lodash';
+import _, { cloneDeep } from '@civkit/core/lodash';
 import { isConstructor } from '@civkit/core/lang';
 import type { RPCEnvelope } from './base';
 import { objHashMd5B64Of } from '@civkit/core/hash';

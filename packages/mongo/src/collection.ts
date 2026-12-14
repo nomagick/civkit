@@ -11,7 +11,7 @@ import {
 
 import { AsyncService } from '@civkit/core/async-service';
 import { AbstractMongoDB } from './client';
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import { LoggerInterface } from '@civkit/core/logger';
 import { PassThrough, Readable } from 'stream';
 import { deepCreate, vectorize2 } from './misc';

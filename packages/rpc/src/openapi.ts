@@ -1,4 +1,4 @@
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import { Readable } from 'stream';
 import { inspect } from 'util';
 import { STATUS_CODES } from 'http';

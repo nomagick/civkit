@@ -16,10 +16,9 @@
     "dependencies": {
         "busboy": "^1.6.0",
         "koa": "^2.15.4",
-        "koa-bodyparser": "^4.4.0",
+        "koa-bodyparser": "^4.4.1",
         "koa-compose": "^4.1.0",
-        "lodash": "^4.17.21",
-        "tslib": "^2.5.0"
+        "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0",
@@ -27,10 +26,10 @@
         "@civkit/rpc": "^1.0.0"
     },
     "devDependencies": {
-        "@types/busboy": "^1.5.0",
-        "@types/koa": "^2.13.6",
-        "@types/koa-bodyparser": "^4.3.10",
-        "@types/koa-compose": "^3.2.5"
+        "@types/busboy": "^1.5.5",
+        "@types/koa": "^2.15.4",
+        "@types/koa-bodyparser": "^4.3.13",
+        "@types/koa-compose": "^3.2.9"
     },
     "engines": {
         "node": ">=18"

@@ -110,7 +110,7 @@ describe('schedule() / cancel() / reschedule()', () => {
         assert.ok(job instanceof nodeSchedule.Job);
         assert.equal(job.name, 'every-sec');
         assert.equal(svc.jobs.get('every-sec'), job);
-        assert.equal(job.nextInvocation().getTime(), T0 + 500);
+        assert.equal(job.nextInvocation()!.getTime(), T0 + 500);
         assert.ok(messages(svc, 'info').includes('Scheduling every-sec: * * * * * *'));
 
         mock.timers.tick(499);

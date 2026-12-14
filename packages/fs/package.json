@@ -21,9 +21,8 @@
         "./temp": "./build/temp.js"
     },
     "dependencies": {
-        "lodash": "^4.17.21",
         "mime-db": "^1.54.0",
-        "tslib": "^2.5.0"
+        "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0",

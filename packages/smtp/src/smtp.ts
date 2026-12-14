@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import { SMTPServer, SMTPServerOptions, SMTPServerDataStream, SMTPServerSession } from 'smtp-server';
 import type { Address } from 'nodemailer/lib/mailer';
 import type tls from 'tls';
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import dnsp from 'dns/promises';
 import { AsyncService, Defer, LoggerInterface, SYSTEM_CPU_COUNT, which } from '@civkit/core';
 import { FancyFile, AbstractTempFileManger } from '@civkit/fs';

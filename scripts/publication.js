@@ -23,7 +23,8 @@ const ROOT = path.resolve(__dirname, '..');
 const AUDIT_DIR = path.join(ROOT, 'build', 'audit');
 const SCOPE = '@civkit/';
 // @civkit/core may only depend on these; anything else belongs in another package.
-const CORE_DEPENDENCIES = ['lodash', 'reflect-metadata', 'tslib'];
+// @types/lodash ships with core because @civkit/core/lodash re-exports lodash's types.
+const CORE_DEPENDENCIES = ['lodash', '@types/lodash', 'reflect-metadata', 'tslib'];
 const CORE_PEERS = ['tsyringe'];
 const BUILTINS = new Set(builtinModules);
 // Loaded only where present (original-fs exists inside Electron); never a dependency.
@@ -53,11 +54,23 @@ function siblingRange() {
     return `^${m[1]}.0.0`;
 }
 
+/** Workspace dirs; supports plain paths and trailing `dir/*` globs. */
+function workspaceDirs() {
+    return rootPkg.workspaces.flatMap((ws) => {
+        if (!ws.endsWith('/*')) {
+            return [path.join(ROOT, ws)];
+        }
+        const parent = path.join(ROOT, ws.slice(0, -2));
+        return fs.readdirSync(parent, { withFileTypes: true })
+            .filter((x) => x.isDirectory() && fs.existsSync(path.join(parent, x.name, 'package.json')))
+            .map((x) => path.join(parent, x.name));
+    });
+}
+
 /** name -> { dir, manifest } for every workspace package. */
 function loadPackages() {
     const pkgs = new Map();
-    for (const ws of rootPkg.workspaces) {
-        const dir = path.join(ROOT, ws);
+    for (const dir of workspaceDirs()) {
         const manifest = readJson(path.join(dir, 'package.json'));
         pkgs.set(manifest.name, { dir, manifest });
     }
@@ -170,7 +183,9 @@ function check() {
             }
         }
         for (const dep of Object.keys(declared)) {
-            if (!used.has(dep)) {
+            // @types/x counts as used when x is imported (@types/a__b is for @a/b).
+            const typed = dep.startsWith('@types/') ? dep.slice(7).replace(/^(.+?)__/, '@$1/') : dep;
+            if (!used.has(typed)) {
                 problems.push(`${name}: declares "${dep}" but never imports it`);
             }
         }

@@ -3,7 +3,7 @@ import * as pathModule from 'path';
 import { promises as fsp, Stats } from 'fs';
 import { decodeWithHintEncoding } from './encoding';
 import { PromiseThrottle } from '@civkit/core/throttle';
-import _ from 'lodash';
+import _ from '@civkit/core/lodash';
 import type { WalkEntity, WalkOptions, WalkOutEntity } from '@civkit/core/fswalk';
 export type { WalkEntity, WalkOptions, WalkOutEntity } from '@civkit/core/fswalk';
 

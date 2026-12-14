@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers */
-import { get } from 'lodash';
+import { get } from '@civkit/core/lodash';
 import {
     Coercible, Prop, autoConstructor, Also
 } from '@civkit/core/coercible';
