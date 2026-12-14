@@ -100,5 +100,4 @@ export interface LoggerInterface {
     child(binding: object): LoggerInterface;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AbstractLogger extends LoggerInterface { }

@@ -26,14 +26,14 @@
         "publish:latest": "npm run build && node scripts/publication.js publish --tag latest"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@stylistic/eslint-plugin": "^6.1.0",
         "@types/node": "^26.6.11",
-        "@typescript-eslint/eslint-plugin": "^5.57.1",
-        "@typescript-eslint/parser": "^5.57.1",
         "c8": "^12.0.0",
-        "eslint": "^8.38.0",
-        "eslint-plugin-node": "^11.1.0",
+        "eslint": "^10.17.0",
         "typescript": "^6.0.3",
-        "typescript-7": "npm:typescript@^7.0.2"
+        "typescript-7": "npm:typescript@^7.0.2",
+        "typescript-eslint": "^8.75.0"
     },
     "engines": {
         "node": "^20.19.0 || >=22.12.0"

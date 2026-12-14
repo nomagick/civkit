@@ -19,7 +19,7 @@ export function decode(buf: Buffer, encoding?: string): string {
         try {
             decoder = new TextDecoder(encoding);
         } catch (err) {
-            throw new Error(`Unsupported encoding: ${encoding}`);
+            throw new Error(`Unsupported encoding: ${encoding}`, { cause: err });
         }
 
         return decoder.decode(buf);
