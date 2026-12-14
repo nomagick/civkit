@@ -186,7 +186,8 @@ export function isZodType(cls: any): boolean {
     if (!cls || typeof cls !== 'object') {
         return false;
     }
-    if (!Object.hasOwn(cls, '_def')) {
+    // zod 3 schemas carry an own `_def`, zod 4 schemas an own `_zod`.
+    if (!Object.hasOwn(cls, '_def') && !Object.hasOwn(cls, '_zod')) {
         return false;
     }
 

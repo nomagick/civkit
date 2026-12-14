@@ -188,8 +188,10 @@ describe('castToType', () => {
 });
 
 describe('isZodType / isCoercibleClass / isAutoConstructable', () => {
-    it('isZodType requires own _def and a parse function', () => {
+    it('isZodType requires own _def (zod 3) or _zod (zod 4) and a parse function', () => {
         assert.equal(isZodType({ _def: {}, parse() { } }), true);
+        assert.equal(isZodType({ _zod: {}, parse() { } }), true);
+        assert.equal(isZodType(Object.create({ _zod: {}, parse() { } })), false);
         assert.equal(isZodType({ parse() { } }), false);
         assert.equal(isZodType(Object.create({ _def: {}, parse() { } })), false);
         assert.equal(isZodType({ _def: {}, parse: 1 }), false);

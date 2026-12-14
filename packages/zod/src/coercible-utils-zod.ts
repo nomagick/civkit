@@ -103,7 +103,7 @@ export function toZod<T extends typeof CoercibleMetaClass>(cls: T, yourZod: type
 
     for (const [k, v] of chainEntriesSimple(cls?.[COERCIBLE_OPTIONS_SYMBOL] || {})) {
         const opt: PropOptions<unknown> = v;
-        let zs;
+        let zs: ZodType;
 
         if (opt.arrayOf) {
             if (Array.isArray(opt.arrayOf)) {
@@ -185,7 +185,7 @@ export function toZod<T extends typeof CoercibleMetaClass>(cls: T, yourZod: type
     const additionalOpt = (cls?.[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL] || {}) as InternalAdditionalPropOptionsWithZod<unknown>;
 
     if (additionalOpt.dictOf) {
-        let za;
+        let za: ZodType;
         if (Array.isArray(additionalOpt.dictOf)) {
             za = yourZod.union(additionalOpt.dictOf.map((x) => getMappedZodType(x, yourZod)) as any);
         } else {
@@ -207,7 +207,7 @@ export function toZod<T extends typeof CoercibleMetaClass>(cls: T, yourZod: type
     }
 
     if (additionalOpt.arrayOf) {
-        let za;
+        let za: ZodType;
         if (Array.isArray(additionalOpt.arrayOf)) {
             za = yourZod.union(additionalOpt.arrayOf.map((x) => getMappedZodType(x, yourZod)) as any);
         } else {
@@ -229,7 +229,7 @@ export function toZod<T extends typeof CoercibleMetaClass>(cls: T, yourZod: type
     }
 
     if (additionalOpt.type) {
-        let za;
+        let za: ZodType;
         if (Array.isArray(additionalOpt.type)) {
             za = yourZod.union(additionalOpt.type.map((x) => getMappedZodType(x, yourZod)) as any);
         } else {
