@@ -19,7 +19,6 @@ export class TimeoutError extends Error {
     code = 'ETIMEDOUT';
 }
 
-// eslint-disable-next-line no-magic-numbers
 export function TimedDefer<T = any>(timeout: number = 5000): Deferred<T> {
     const self: any = {};
 

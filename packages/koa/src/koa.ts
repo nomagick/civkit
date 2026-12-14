@@ -361,7 +361,6 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
                 const output = normalizeRPCOutput(result.output);
                 clearTimeout(keepAliveTimer);
 
-                // eslint-disable-next-line @typescript-eslint/no-magic-numbers
                 if (ctx.status === 404) {
                     ctx.status = 200;
                 }
@@ -485,12 +484,10 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
         }
 
         if (result.authorization) {
-            // eslint-disable-next-line @typescript-eslint/no-magic-numbers
             result.authorization = `[REDACTED ${result.authorization.length} characters ends with ${result.authorization.slice(-4)}]`;
         }
 
         if (result.cookie) {
-            // eslint-disable-next-line @typescript-eslint/no-magic-numbers
             result.cookie = `[REDACTED ${result.cookie.length} characters]`;
         }
 
@@ -919,7 +916,6 @@ export abstract class KoaServer extends AsyncService {
     @runOnce()
     async listen(port: number = 3000) {
         await this.serviceReady();
-        // eslint-disable-next-line @typescript-eslint/no-magic-numbers
         this.httpServer.listen(port, () => {
 
             this.listening = true;

@@ -332,7 +332,6 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
                     Reflect.deleteProperty(res, 'end');
                 }
 
-                // eslint-disable-next-line @typescript-eslint/no-magic-numbers
                 if (res.statusCode === 404) {
                     res.statusCode = 200;
                 }
@@ -450,12 +449,10 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
         }
 
         if (result.authorization) {
-            // eslint-disable-next-line @typescript-eslint/no-magic-numbers
             result.authorization = `[REDACTED ${result.authorization.length} characters ends with ${result.authorization.slice(-4)}]`;
         }
 
         if (result.cookie) {
-            // eslint-disable-next-line @typescript-eslint/no-magic-numbers
             result.cookie = `[REDACTED ${result.cookie.length} characters]`;
         }
 
@@ -878,7 +875,6 @@ export abstract class ExpressServer extends AsyncService {
     @runOnce()
     async listen(port: number = 3000) {
         await this.serviceReady();
-        // eslint-disable-next-line @typescript-eslint/no-magic-numbers
         this.httpServer.listen(port, () => {
 
             this.listening = true;

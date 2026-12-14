@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-magic-numbers */
 import 'reflect-metadata';
 import { ParamValidationError, ApplicationError } from './errors';
 import { AsyncService } from '@civkit/core/async-service';

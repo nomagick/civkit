@@ -48,7 +48,6 @@ export abstract class AbstractMongoCollection<T extends Document, P = ObjectId> 
         this.collection = this.mongo.db.collection<T>(this.collectionName);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     async createIndexes(allIndexesOptions?: Partial<CreateIndexesOptions>) {
         if (!this.indexes?.length) {
             this.logger.warn(`No indexes defined for ${this.constructor.name}(${this.collectionName})`);

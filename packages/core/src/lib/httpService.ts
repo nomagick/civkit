@@ -289,7 +289,6 @@ export abstract class HTTPService<
                 bodyParsed = await r.text();
             }
             break;
-            // eslint-disable-next-line no-constant-condition
         } while (false);
 
         if (r.ok) {
@@ -429,7 +428,6 @@ export abstract class HTTPService<
         });
     }
 }
-// eslint-disable max-len
 export interface HTTPService {
     on(name: 'request', listener: (config: HTTPServiceRequestOptions, serial: number) => void): this;
 

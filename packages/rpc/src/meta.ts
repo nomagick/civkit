@@ -60,7 +60,6 @@ function patchTransferProtocolMeta(meta: TransferProtocolMetadata) {
             meta.status = meta.code! * 100;
         }
     } else if (Number.isInteger(meta.status) && meta.code === undefined) {
-        // eslint-disable-next-line @typescript-eslint/no-magic-numbers
         if (meta.status! >= 10000 && meta.status! < 100000) {
             meta.code = Math.floor(meta.status! / 100);
         }

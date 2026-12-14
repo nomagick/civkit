@@ -265,7 +265,6 @@ export abstract class AbstractX509Manager extends AsyncService {
                     return {
                         cert: chain.map((x) => x.toString('pem')).join('\n'),
                         key: key?.export({ format: 'pem', type: 'pkcs8' }) as string,
-                        // eslint-disable-next-line @typescript-eslint/no-magic-numbers
                         name: `${path.basename(dir)}${leafCertificates.length > 1 ? `-${nativeCert.fingerprint.slice(-5)}` : ''}`,
                         fingerprint: nativeCert.fingerprint,
                     };
@@ -518,7 +517,6 @@ export abstract class AbstractX509CertificateAuthority extends AbstractX509Manag
             signingAlgorithm: keyGenProfile,
             serialNumber: randomBytes(16).toString('hex'),
             notBefore: new Date(),
-            // eslint-disable-next-line @typescript-eslint/no-magic-numbers
             notAfter: new Date(Date.now() + 365 * 3600 * 24 * 1000),
             keys: keyPair,
             ...partialCA,
@@ -586,7 +584,6 @@ export abstract class AbstractX509CertificateAuthority extends AbstractX509Manag
             signingAlgorithm: selectedProfile,
             serialNumber: randomBytes(16).toString('hex'),
             notBefore: new Date(),
-            // eslint-disable-next-line @typescript-eslint/no-magic-numbers
             notAfter: new Date(Date.now() + 365 * 3600 * 24 * 1000),
             signingKey: webCryptoCaKey,
             publicKey: keyPair.publicKey,
