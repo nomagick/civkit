@@ -32,7 +32,6 @@
         "c8": "^12.0.0",
         "eslint": "^8.38.0",
         "eslint-plugin-node": "^11.1.0",
-        "pino-pretty": "^10.0.0",
         "typescript": "^6.0.3",
         "typescript-7": "npm:typescript@^7.0.2"
     },

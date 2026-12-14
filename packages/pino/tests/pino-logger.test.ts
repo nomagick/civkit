@@ -2,9 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { hostname } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import type pino from 'pino';
 
-import { AbstractPinoLogger } from '@civkit/pino';
+import { AbstractPinoLogger, isDevelopmentEnv } from '@civkit/pino';
 import { AbstractLogger } from '@civkit/core/logger';
 import { defaultAsyncContext } from '@civkit/core/async-context';
 
@@ -116,5 +117,122 @@ describe('AbstractPinoLogger', () => {
         logger.init();
         assert.equal(typeof logger.logger.info, 'function');
         assert.ok(logger._targetStream instanceof Writable);
+    });
+});
+
+describe('AbstractPinoLogger default destination', () => {
+    const withEnv = <T>(env: string | undefined, fn: () => T): T => {
+        const saved = process.env['NODE_ENV'];
+        if (env === undefined) {
+            delete process.env['NODE_ENV'];
+        } else {
+            process.env['NODE_ENV'] = env;
+        }
+        try {
+            return fn();
+        } finally {
+            if (saved === undefined) {
+                delete process.env['NODE_ENV'];
+            } else {
+                process.env['NODE_ENV'] = saved;
+            }
+        }
+    };
+
+    it('isDevelopmentEnv(): unset, dev* and test* are development', () => {
+        for (const env of [undefined, '', 'development', 'dev', 'test', 'testing']) {
+            assert.equal(isDevelopmentEnv(env), true, String(env));
+        }
+        for (const env of ['production', 'staging', 'prod']) {
+            assert.equal(isDevelopmentEnv(env), false, env);
+        }
+    });
+
+    it('writes JSON to stdout outside development', () => {
+        const logger = new Logger();
+        assert.equal(withEnv('production', () => (logger as any).defaultStream()), process.stdout);
+    });
+
+    it('pretty-prints single lines as [service] message in development, without a thread id on the main thread', async () => {
+        const out: string[] = [];
+        const logger = new Logger();
+        logger.prettyOptions = {
+            ...logger.prettyOptions,
+            colorize: false,
+            destination: new Writable({ write(c, _e, cb) { out.push(String(c)); cb(); } }),
+        };
+        withEnv('development', () => logger.init());
+        logger.logger.info({ service: 'svc' }, 'hello');
+        logger.logger.info('plain');
+        await new Promise((r) => setImmediate(r));
+        assert.equal(out.length, 2);
+        assert.match(out[0], /INFO.*: \[svc\] hello/);
+        assert.doesNotMatch(out[0], /\n./, 'single line');
+        assert.match(out[1], /: \[ROOT\] plain/);
+    });
+
+    it('loads pino-pretty only when it is used', () => {
+        // In a fresh process: this one may have loaded pino-pretty already.
+        const script = `
+            require('reflect-metadata');
+            const { AbstractPinoLogger } = require(${JSON.stringify(require.resolve('@civkit/pino'))});
+            class L extends AbstractPinoLogger { loggerOptions = {}; }
+            const loaded = () => Object.keys(require.cache).some((k) => k.includes('/pino-pretty/'));
+            const r = [loaded()];
+            new L().init({ write() {} });
+            r.push(loaded());
+            process.env.NODE_ENV = 'production';
+            new L().init();
+            r.push(loaded());
+            process.env.NODE_ENV = 'development';
+            new L().init();
+            r.push(loaded());
+            console.log(JSON.stringify(r));
+        `;
+        const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf-8', timeout: 30_000 });
+        assert.equal(child.status, 0, child.stderr);
+        assert.deepEqual(JSON.parse(child.stdout.trim().split('\n').pop()!), [false, false, false, true]);
+    });
+
+    it('prefixes the thread id in worker threads', () => {
+        // threadId is only non-zero in a worker.
+        const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
+        const script = `
+            const { parentPort, threadId } = require('node:worker_threads');
+            require('reflect-metadata');
+            const { AbstractPinoLogger } = require(${JSON.stringify(require.resolve('@civkit/pino'))});
+            class L extends AbstractPinoLogger { loggerOptions = {}; }
+            parentPort.postMessage([threadId, new L().prettyOptions.messageFormat({ service: 'svc', msg: 'm' }, 'msg')]);
+        `;
+
+        return new Promise<void>((resolve, reject) => {
+            const w = new Worker(script, { eval: true });
+            w.once('message', ([id, line]) => {
+                try {
+                    assert.ok(id > 0);
+                    assert.equal(line, `[${id}][svc] m`);
+                    resolve();
+                } catch (err) {
+                    reject(err);
+                }
+            });
+            w.once('error', reject);
+        });
+    });
+
+    it('leaves the destination to a configured transport', () => {
+        class TransportLogger extends AbstractPinoLogger {
+            loggerOptions: pino.LoggerOptions = { transport: { target: 'pino/file', options: { destination: 1 } } };
+        }
+        const logger = new TransportLogger();
+        let called = false;
+        (logger as any).defaultStream = () => {
+            called = true;
+
+            return process.stdout;
+        };
+        logger.init();
+        assert.equal(called, false);
+        assert.equal(typeof logger.logger.info, 'function');
     });
 });

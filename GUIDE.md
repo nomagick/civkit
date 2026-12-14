@@ -475,6 +475,8 @@ logger = this.globalLogger.child({ service: this.constructor.name });
 
 The base logger auto-appends `traceId` from the async context (§7); wire your platform's trace-correlation fields in the subclass.
 
+Without an explicit stream (`init(stream)`) or a `transport` in `loggerOptions`, output goes to pino-pretty when `NODE_ENV` is unset or starts with `dev` / `test` (single line, `[service] message`, prefixed with `[threadId]` in worker threads; tune it via `prettyOptions`), and as JSON to stdout otherwise (production, `dry-run`, …).
+
 ### 9.3 Request context
 
 Subclass `GlobalAsyncContext` once and seed it per request (override `insertAsyncHookMiddleware` on the server, or set up trace ctx in your own middleware). See §7 for the rest.
