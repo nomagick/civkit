@@ -160,7 +160,7 @@ describe('AbstractSMTPServerService', () => {
         try {
             assert.equal(svc.servers.get(0), server);
             const port = portOf(server);
-            const mailEvent = once(svc, 'mail');
+            const mailEvent = once(svc, 'mail', { signal: AbortSignal.timeout(10_000) });
             const info = await client(port).sendMail({
                 from: 'sender@example.com',
                 to: ['a@example.org', 'b@example.net'],
@@ -208,6 +208,8 @@ describe('AbstractSMTPServerService', () => {
                     }
                 });
                 sock.on('error', reject);
+                sock.on('close', () => reject(new Error(`connection closed before EHLO completed: ${buf}`)));
+                sock.setTimeout(10_000, () => sock.destroy(new Error('EHLO timed out')));
             });
             assert.match(ehlo, /250-/);
             assert.ok(!/STARTTLS/.test(ehlo), ehlo);
@@ -224,7 +226,7 @@ describe('AbstractSMTPServerService', () => {
         const svc = await makeReceiver({ hostname: 'localhost' });
         const server = await svc.createServer(0);
         try {
-            const mailEvent = once(svc, 'mail');
+            const mailEvent = once(svc, 'mail', { signal: AbortSignal.timeout(10_000) });
             const info = await client(portOf(server), {
                 ignoreTLS: false, requireTLS: true, tls: { ca: caPem, servername: 'localhost' },
             }).sendMail({ from: 'a@example.com', to: 'b@example.com', text: 'secure' });
@@ -241,7 +243,7 @@ describe('AbstractSMTPServerService', () => {
         svc.blockedRcpt.add('blocked@example.com');
         const server = await svc.createServer(0);
         try {
-            const mailEvent = once(svc, 'mail');
+            const mailEvent = once(svc, 'mail', { signal: AbortSignal.timeout(10_000) });
             const info = await client(portOf(server)).sendMail({
                 from: 'a@example.com', to: ['ok@example.com', 'blocked@example.com'], text: 'x',
             });
@@ -279,7 +281,7 @@ describe('AbstractSMTPServerService', () => {
         const svc = await makeReceiver();
         const server = await svc.createServer(0);
         try {
-            const mailEvent = once(svc, 'mail');
+            const mailEvent = once(svc, 'mail', { signal: AbortSignal.timeout(10_000) });
             await client(portOf(server), { auth: { user: 'someone', pass: 'wrong' } }).sendMail({
                 from: 'a@example.com', to: 'b@example.com', text: 'x',
             });
@@ -298,7 +300,7 @@ describe('AbstractSMTPServerService', () => {
             await assert.rejects(client(portOf(server)).sendMail({
                 from: 'a@example.com', to: 'b@example.com', text: 'x',
             }), (err: any) => err.responseCode === 530);
-            const mailEvent = once(svc, 'mail');
+            const mailEvent = once(svc, 'mail', { signal: AbortSignal.timeout(10_000) });
             await client(portOf(server), { auth: { user: 'u', pass: 'p' } }).sendMail({
                 from: 'a@example.com', to: 'b@example.com', text: 'x',
             });
@@ -324,7 +326,7 @@ describe('AbstractSMTPServerService', () => {
         const svc = await makeReceiver();
         assert.equal(svc.closeServer(12345), undefined);
         const s1 = await svc.createServer(0);
-        const closed = once(s1, 'close');
+        const closed = once(s1, 'close', { signal: AbortSignal.timeout(10_000) });
         await svc.closeAll();
         await closed;
         assert.equal(svc.servers.size, 0);
@@ -344,7 +346,7 @@ describe('AbstractSMTPServerService', () => {
         try {
             await sender.serviceReady();
             await sender.useTA(sender.config.mta);
-            const mailEvent = once(svc, 'mail');
+            const mailEvent = once(svc, 'mail', { signal: AbortSignal.timeout(10_000) });
             const info: any = await sender.sendMail({ to: 'user@example.org', subject: 'E2E', text: 'end to end' });
             assert.deepEqual(info.accepted, ['user@example.org']);
             const [mail] = await mailEvent as [Mail];
