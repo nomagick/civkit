@@ -158,7 +158,4 @@ describe('AbstractMongoDB', () => {
         assert.equal(startSession.mock.calls[0].arguments[0], opts);
     });
 
-    it('connects to a real MongoDB server', { skip: 'needs a running MongoDB' }, async () => {
-        // Intentionally left as a placeholder for environments with MongoDB.
-    });
 });

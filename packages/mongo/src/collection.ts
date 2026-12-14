@@ -113,7 +113,7 @@ export abstract class AbstractMongoCollection<T extends Document, P = ObjectId> 
         return r;
     }
 
-    async findOne(query: Filter<T>, options?: FindOptions<T>) {
+    async findOne(query: Filter<T>, options?: FindOptions) {
         const r = await this.collection.findOne(query, options);
 
         return r || undefined;
@@ -128,8 +128,8 @@ export abstract class AbstractMongoCollection<T extends Document, P = ObjectId> 
         return (r.value as T) || undefined;
     }
 
-    async simpleFind(query: Filter<T>, options?: FindOptions<T>) {
-        const r = await this.collection.find(query, options as FindOptions<T>).toArray();
+    async simpleFind(query: Filter<T>, options?: FindOptions) {
+        const r = await this.collection.find(query, options as FindOptions).toArray();
 
         return r as T[];
     }
@@ -459,7 +459,7 @@ export abstract class AbstractMongoCappedCollection<T extends object, P = Object
         }
     }
 
-    async simpleTail(query: Filter<T>, options?: FindOptions<T>) {
+    async simpleTail(query: Filter<T>, options?: FindOptions) {
         const throughStream = new PassThrough({
             writableObjectMode: true, readableObjectMode: true, decodeStrings: false
         });
@@ -482,7 +482,7 @@ export abstract class AbstractMongoCappedCollection<T extends object, P = Object
                 tailable: true,
                 awaitData: true,
                 noCursorTimeout: true,
-            } as FindOptions<T>).stream();
+            } as FindOptions).stream();
             cursorStream.on('data', (data: T & { _id: P; }) => {
                 lastId = data._id;
             });

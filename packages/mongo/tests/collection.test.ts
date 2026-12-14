@@ -712,8 +712,3 @@ describe('AbstractMongoCollection: subscribe()', () => {
             assert.equal(stream.close.mock.callCount(), 1);
         });
 });
-
-describe('AbstractMongoCollection: server round trips', () => {
-    it('inserts, reads back and updates a document', { skip: 'needs a running MongoDB' }, () => undefined);
-    it('watches a change stream', { skip: 'needs a running MongoDB (replica set)' }, () => undefined);
-});

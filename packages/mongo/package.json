@@ -18,7 +18,7 @@
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0",
-        "mongodb": "^6.22.0"
+        "mongodb": "^7.9.0"
     },
     "engines": {
         "node": "^20.19.0 || >=22.12.0"
