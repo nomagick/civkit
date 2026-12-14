@@ -37,6 +37,6 @@
         "typescript-7": "npm:typescript@^7.0.2"
     },
     "engines": {
-        "node": ">=18"
+        "node": "^20.19.0 || >=22.12.0"
     }
 }

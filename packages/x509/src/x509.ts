@@ -1,3 +1,5 @@
+// @peculiar/x509 3.x loads tsyringe, which needs the Reflect polyfill in place first.
+import 'reflect-metadata';
 import crypto, { createPrivateKey, KeyObject, randomBytes, webcrypto } from 'crypto';
 import { AsyncService } from '@civkit/core/async-service';
 import { LoggerInterface } from '@civkit/core/logger';

@@ -14,13 +14,14 @@
         "!build/.tsbuildinfo"
     ],
     "dependencies": {
-        "@peculiar/x509": "^1.14.3",
+        "@peculiar/x509": "^3.1.0",
+        "reflect-metadata": "^0.1.14",
         "tslib": "^2.9.1"
     },
     "peerDependencies": {
         "@civkit/core": "^1.0.0"
     },
     "engines": {
-        "node": ">=18"
+        "node": "^20.19.0 || >=22.12.0"
     }
 }

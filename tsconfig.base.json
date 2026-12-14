@@ -5,8 +5,7 @@
         "tsBuildInfoFile": "${configDir}/build/.tsbuildinfo",
         "composite": true,
         "target": "es2022",
-        "module": "node16",
-        "moduleResolution": "node16",
+        "module": "node20",
         "lib": [
             "es2022",
             "es2021"
