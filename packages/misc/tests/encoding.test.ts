@@ -34,9 +34,12 @@ describe('detectEncoding', () => {
         assert.match(String(detectEncoding(zhGbk)), /^GB/i);
     });
 
-    it('returns undefined when confidence is too low', () => {
+    it('returns undefined only when there is nothing to detect', () => {
         assert.equal(detectEncoding(Buffer.alloc(0)), undefined);
-        assert.equal(detectEncoding(Buffer.from([0xe9, 0x41])), undefined);
+    });
+
+    it('always guesses for non-ASCII input, even very short', () => {
+        assert.equal(detectEncoding(Buffer.from([0xe9, 0x41])), 'windows-1252');
     });
 });
 
@@ -57,7 +60,7 @@ describe('decode', () => {
         assert.equal(decode(Buffer.from(zhText)), zhText);
     });
 
-    it('falls back to utf-8 when detection is not confident', () => {
+    it('decodes empty input, and detects even short UTF-8', () => {
         assert.equal(decode(Buffer.alloc(0)), '');
         assert.equal(decode(Buffer.from('ü')), 'ü');
     });
@@ -68,8 +71,9 @@ describe('decode', () => {
 });
 
 describe('decodeWithHintEncoding', () => {
-    it('uses the hint only when detection is not confident', () => {
-        assert.equal(decodeWithHintEncoding(Buffer.from([0xe9, 0x41]), 'latin1'), 'éA');
+    it('uses the hint only when there is nothing to detect', () => {
+        assert.equal(decodeWithHintEncoding(Buffer.alloc(0), 'latin1'), '');
+        assert.equal(decodeWithHintEncoding(Buffer.from([0xe9, 0x41]), 'utf-16le'), 'éA');
     });
 
     it('prefers a confident detection over the hint', () => {

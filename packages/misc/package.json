@@ -1,7 +1,7 @@
 {
     "name": "@civkit/misc",
     "version": "1.0.0",
-    "description": "civkit text encoding detection/decoding (jschardet) and encoding-aware fs walker",
+    "description": "civkit text encoding detection/decoding (chardetng as WebAssembly) and encoding-aware fs walker",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/nomagick/civkit.git"
@@ -11,15 +11,17 @@
     "main": "build/index.js",
     "files": [
         "build",
-        "!build/.tsbuildinfo"
+        "!build/.tsbuildinfo",
+        "wasm/chardetng.wasm",
+        "wasm/THIRD-PARTY-NOTICES"
     ],
     "exports": {
         ".": "./build/index.js",
         "./encoding": "./build/encoding.js",
+        "./chardetng": "./build/chardetng.js",
         "./bfswalk": "./build/bfswalk.js"
     },
     "dependencies": {
-        "jschardet": "^3.1.4",
         "tslib": "^2.9.1"
     },
     "peerDependencies": {

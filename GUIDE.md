@@ -594,7 +594,7 @@ The most-used pure helpers (import path → names):
 - `@civkit/core/defer` — `Defer()`, `TimedDefer(ms)`, `TimeoutError`.
 - `@civkit/core/hash` — `HashManager` (`hash`, `hashStream`), `HMacManager`, `SaltedHashManager`, `objHashMd5B64Of(obj)` (stable object hash).
 - `@civkit/fs/mime` — `mimeOf(bufferOrPath)`, `mimeOfExt`, `extOfMime`, `detectBuff`, `parseContentType`.
-- `@civkit/misc/encoding` — `detectEncoding` (jschardet), `decode` (`TextDecoder`).
+- `@civkit/misc/encoding` — `detectEncoding` (chardetng, Firefox's detector, shipped as WebAssembly: always guesses for non-ASCII input, `'ascii'` for pure ASCII, `undefined` only for empty input), `decode` (`TextDecoder`). The `.wasm` is built from `packages/misc/wasm/chardetng` with `wasm/build.sh` (Docker).
 - `@civkit/core/random` — `randomPick(set)`, `randomInt`, `randomMultiPick`.
 - `@civkit/core/vectorize` — `vectorize2` (dotted-path flatten; powers Mongo `$set`), `deepClone`, `deepClean`, `parseJSONText`.
 - `@civkit/core/defuse` — `defuse(promise)` (never rejects), `awaitObj(obj)` (await all promise props).

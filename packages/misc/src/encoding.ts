@@ -1,14 +1,15 @@
-import jschardet from 'jschardet';
+import { chardetng } from './chardetng';
 
 export function detectEncoding(buf: Buffer) {
-
-    const result = jschardet.detect(buf);
-
-    if (result.confidence >= 0.90) {
-        return result.encoding;
+    if (!buf.length) {
+        return undefined;
+    }
+    const result = chardetng(buf);
+    if (!result.nonASCII) {
+        return 'ascii';
     }
 
-    return undefined;
+    return result.likelyCorrect ? result.encoding : undefined;
 }
 
 
