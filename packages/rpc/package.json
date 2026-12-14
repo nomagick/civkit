@@ -19,7 +19,7 @@
         "./threaded": "./build/threaded.js"
     },
     "dependencies": {
-        "reflect-metadata": "^0.1.14",
+        "reflect-metadata": "^0.2.2",
         "tslib": "^2.9.1"
     },
     "peerDependencies": {
