@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Strict CSP: NO 'unsafe-eval', NO 'unsafe-inline' scripts -->
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self';"
+    />
+    <title>Civ-FE AOT Strict CSP Example</title>
+</head>
+<body>
+    <div id="status"></div>
+    <div id="app"></div>
+    <!-- Link generated expression registry files before app entry (module scripts execute in document order) -->
+    <script type="module" src="./dist/expressions.components.js"></script>
+    <script type="module" src="./dist/expressions.dynamic.js"></script>
+    <script type="module" src="./dist/main.js"></script>
+</body>
+</html>

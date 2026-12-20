@@ -1,0 +1,47 @@
+{
+    "name": "@civkit/fe",
+    "version": "1.0.0",
+    "description": "civkit frontend: Civ-FE web component framework",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "type": "module",
+    "main": "build/index.js",
+    "types": "build/index.d.ts",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": "./build/index.js",
+        "./scss": "./build/lib/scss.js",
+        "./scope": "./build/utils/scope.js",
+        "./jit": "./build/utils/jit.js",
+        "./lang": "./build/utils/lang.js",
+        "./casing": "./build/utils/casing.js",
+        "./template-parser": "./build/utils/template-parser.js",
+        "./protocol": "./build/protocol.js",
+        "./dom-template": "./build/lib/dom-template.js",
+        "./dom": "./build/dom.js",
+        "./error": "./build/error.js"
+    },
+    "scripts": {
+        "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"
+    },
+    "dependencies": {
+        "sass": "^1.89.2"
+    },
+    "devDependencies": {
+        "@types/jsdom": "^20.0.1",
+        "jsdom": "^20.0.3"
+    },
+    "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+    }
+}

@@ -1,0 +1,44 @@
+{
+    "name": "@civkit/fe-aot",
+    "version": "1.0.0",
+    "description": "civkit frontend AOT compiler: precompile Civ-FE template expressions for strict CSP",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "type": "module",
+    "main": "build/index.js",
+    "types": "build/index.d.ts",
+    "bin": {
+        "civ-fe-aot": "build/cli.js"
+    },
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": "./build/index.js",
+        "./expr": "./build/expr.js"
+    },
+    "scripts": {
+        "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ../fe/tests/setup.js --test '.test-build/**/*.test.js'"
+    },
+    "dependencies": {
+        "acorn": "^8.19.2",
+        "jsdom": "^20.0.3"
+    },
+    "peerDependencies": {
+        "@civkit/fe": "^1.0.0"
+    },
+    "devDependencies": {
+        "@types/jsdom": "^20.0.1"
+    },
+    "engines": {
+        "node": ">=22.15.0"
+    }
+}

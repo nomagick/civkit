@@ -1,0 +1,19 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "rootDir": ".",
+        "outDir": "../.test-build",
+        "tsBuildInfoFile": "../.test-build/.tsbuildinfo",
+        "composite": false,
+        "declaration": false,
+        "declarationMap": false,
+        "noUnusedLocals": false,
+        "noUnusedParameters": false,
+        "types": [
+            "node"
+        ]
+    },
+    "include": [
+        "./**/*.ts"
+    ]
+}

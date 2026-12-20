@@ -11,6 +11,10 @@
     "include": [
         "${configDir}/packages/*/tests"
     ],
+    "exclude": [
+        "${configDir}/packages/fe/tests",
+        "${configDir}/packages/fe-aot/tests"
+    ],
     "references": [
         { "path": "packages/core" },
         { "path": "packages/rpc" },
@@ -26,6 +30,8 @@
         { "path": "packages/smtp" },
         { "path": "packages/zod" },
         { "path": "packages/pino" },
-        { "path": "packages/schedule" }
+        { "path": "packages/schedule" },
+        { "path": "packages/fe" },
+        { "path": "packages/fe-aot" }
     ]
 }
