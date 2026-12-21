@@ -1,0 +1,42 @@
+{
+    "name": "@civkit/fe-rsbuild",
+    "version": "1.0.0",
+    "description": "civkit frontend: Rsbuild plugin that compiles TypeScript and .ets files with tsc before bundling",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "type": "module",
+    "main": "build/index.js",
+    "types": "build/index.d.ts",
+    "files": [
+        "build",
+        "!build/.tsbuildinfo"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": "./build/index.js"
+    },
+    "scripts": {
+        "test": "tsc -p tests/tsconfig.json && node --test --test-timeout=120000 '.test-build/**/*.test.js'"
+    },
+    "peerDependencies": {
+        "@civkit/fe-tsmapper": "^1.0.0",
+        "@rsbuild/core": "^2.0.0"
+    },
+    "peerDependenciesMeta": {
+        "@civkit/fe-tsmapper": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
+        "@rsbuild/core": "^2.3.10"
+    },
+    "engines": {
+        "node": ">=22.15.0"
+    }
+}

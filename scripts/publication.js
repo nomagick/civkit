@@ -69,11 +69,14 @@ function workspaceDirs() {
     });
 }
 
-/** name -> { dir, manifest } for every workspace package. */
+/** name -> { dir, manifest } for every published workspace package (private ones, such as examples, are left out). */
 function loadPackages() {
     const pkgs = new Map();
     for (const dir of workspaceDirs()) {
         const manifest = readJson(path.join(dir, 'package.json'));
+        if (manifest.private) {
+            continue;
+        }
         pkgs.set(manifest.name, { dir, manifest });
     }
     return pkgs;

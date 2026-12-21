@@ -1,0 +1,31 @@
+{
+    "name": "@civkit/fe-examples",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Runnable examples for @civkit/fe and @civkit/fe-aot (not published)",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "type": "module",
+    "scripts": {
+        "start": "rsbuild dev",
+        "build:basics": "rsbuild build",
+        "build:aot-csp": "tsc -p aot-csp/tsconfig.json && civ-fe-aot --cwd aot-csp 'dist/components/**/*.js' -o dist/expressions.components.js && civ-fe-aot --cwd aot-csp 'dist/dynamic/**/*.js' -o dist/expressions.dynamic.js",
+        "test": "npm run build:aot-csp && node --no-webstorage aot-csp/verify-csp.js"
+    },
+    "dependencies": {
+        "@civkit/fe": "^1.0.0",
+        "@civkit/fe-aot": "^1.0.0",
+        "lodash-es": "^4.17.21",
+        "marked": "^16.0.0"
+    },
+    "devDependencies": {
+        "@civkit/fe-rsbuild": "^1.0.0",
+        "@civkit/fe-tsmapper": "^1.0.0",
+        "@rsbuild/core": "^2.3.10",
+        "@types/lodash-es": "^4.17.12"
+    }
+}

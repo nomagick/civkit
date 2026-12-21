@@ -835,7 +835,7 @@ export class CivComponent extends EventTarget {
                     }
                     case 'if': {
                         const [expr] = args;
-                        const exprGroup: [string, Element][] = [
+                        const exprGroup: [string | null, Element][] = [
                             [expr, el]
                         ];
                         let ptr: ChildNode | null = el;
@@ -863,7 +863,7 @@ export class CivComponent extends EventTarget {
 
                                 const elseTrait = traits?.find(([t]) => t === 'else');
                                 if (elseTrait) {
-                                    exprGroup.push(['', ptr]);
+                                    exprGroup.push([null, ptr]);
                                     break;
                                 }
                             }
@@ -1535,6 +1535,11 @@ export class CivComponent extends EventTarget {
         for (const [expr, el] of task.exprGroup) {
             if (chosen) {
                 rest.push(el);
+                continue;
+            }
+            // The `*else` branch has no expression: it is chosen when reached.
+            if (expr === null) {
+                chosen = el;
                 continue;
             }
             const { vecs: vecs, value } = this._evaluateExpr(expr, task.ns);

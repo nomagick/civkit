@@ -1,0 +1,139 @@
+import { after, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { EtsTemplateFile, HtmlTemplateFile, TypeScriptParser, DIAGNOSTIC_INVALID_EXPRESSION } from '@civkit/fe-tsmapper';
+import { assertValidMappings, offsetOf, originalOffsetOf } from './helpers.ts';
+
+describe('HtmlTemplateFile', () => {
+    const transform = (content: string, fileName = '/p/src/task-list.html') => {
+        const result = new HtmlTemplateFile(fileName, content).transform();
+        assertValidMappings(result, content);
+
+        return result;
+    };
+
+    it('types the template against the sibling module by default', () => {
+        const result = transform('<h1>{{ heading }}</h1>');
+        assert.ok(result.text.includes('import type * as __civModule from "./task-list.ts";'));
+        assert.ok(result.text.includes('type __Host = __CivPickComponent<typeof __civModule>;'));
+        assert.ok(result.text.includes('(__s["heading"]);'));
+        assert.ok(result.text.includes('export default __civTemplateText;'));
+    });
+
+    it('imports the class a civ:component directive names, mapped to the directive', () => {
+        const content = '<!-- civ:component ./other.ts#Panel -->\n<h1>{{ title }}</h1>';
+        const result = transform(content);
+        const importAt = result.text.indexOf('import type { Panel as __Host } from "./other.ts";');
+        assert.ok(importAt >= 0, result.text);
+        assert.equal(originalOffsetOf(result, importAt + 'import type { '.length), offsetOf(content, 'Panel'));
+        assert.equal(originalOffsetOf(result, result.text.indexOf('./other.ts')), offsetOf(content, './other.ts'));
+    });
+
+    it('turns *for, *if, *elif and *else into code, with loop variables as locals', () => {
+        const content = [
+            '<ul *if="items.length">',
+            '  <li *for="[i, item] of items.entries()" @click="pick(item, $event)">{{ i }} {{ item.name }}</li>',
+            '</ul>',
+            '<p *elif="loading">…</p>',
+            '<p *else>none</p>',
+        ].join('\n');
+        const text = transform(content).text;
+        const order = [
+            'if (__s["items"].length) {',
+            'for (const [i, item] of __s["items"].entries()) {',
+            'const $event = null! as __CivEvent<"click">;',
+            '(__s["pick"](item, $event));',
+            '(i);',
+            '(item.name);',
+            'else if (__s["loading"]) {',
+            'else {',
+        ];
+        let at = 0;
+        for (const piece of order) {
+            const found = text.indexOf(piece, at);
+            assert.ok(found >= 0, `missing, or out of order: ${piece}\n${text}`);
+            at = found;
+        }
+    });
+
+    it('maps identifiers back through character references', () => {
+        const content = '<p :title="a &amp;&amp; b"></p>';
+        const result = transform(content);
+        const virtualB = result.text.indexOf('__s["b"]') + '__s["'.length;
+        assert.equal(originalOffsetOf(result, virtualB), offsetOf(content, 'b"'));
+    });
+
+    it('writes *model as the assignment the runtime compiles', () => {
+        assert.ok(transform('<input *model="draft">').text.includes('__s["draft"] = __civAny;'));
+    });
+
+    it('reports invalid expressions where they are written, as the runtime would fail on them', () => {
+        const content = '<p>{{ a; b }}</p><input *model="x + 1">';
+        const result = transform(content);
+        assert.deepEqual(result.diagnostics?.map((d) => [d.code, d.start]), [
+            [DIAGNOSTIC_INVALID_EXPRESSION, offsetOf(content, ';')],
+            [DIAGNOSTIC_INVALID_EXPRESSION, offsetOf(content, 'x + 1')],
+        ]);
+    });
+
+    it('follows the runtime: no text in *plain elements, nothing in <template>, no empty expressions', () => {
+        const text = transform('<p *plain>{{ skipped }}<b>{{ kept }}</b></p><template>{{ inert }}</template><a :href="">x</a>').text;
+        assert.ok(!text.includes('skipped'));
+        assert.ok(text.includes('__s["kept"]'));
+        assert.ok(!text.includes('inert'));
+        assert.ok(!text.includes('(__civAny);'), text);
+    });
+});
+
+describe('EtsTemplateFile', () => {
+    const parser = new TypeScriptParser();
+    after(() => parser.close());
+    const transform = (content: string) => {
+        const result = new EtsTemplateFile('/p/src/a.ets', content, { tags: new Set(['html', 'xhtml', 'svg']), parser }).transform();
+        assertValidMappings(result, content);
+
+        return result;
+    };
+
+    it('keeps the file and checks a template in place, inside the class it decorates', () => {
+        const content = [
+            "import { html, Template, CivComponent } from '@civkit/fe';",
+            '@Template(html`<p>{{ secret }}</p>`)',
+            'export class A extends CivComponent {',
+            '    private secret = 1;',
+            '}',
+            '',
+        ].join('\n');
+        const result = transform(content);
+        const literal = content.indexOf('`');
+        assert.ok(result.text.startsWith(content.slice(0, literal) + '`${(function (this: InstanceType<typeof A>) {\n'), result.text);
+        assert.ok(result.text.endsWith('})}`)\nexport class A extends CivComponent {\n    private secret = 1;\n}\n'), result.text);
+        const virtualSecret = result.text.indexOf('__s.secret') + '__s.'.length;
+        assert.equal(originalOffsetOf(result, virtualSecret), offsetOf(content, 'secret }}'));
+    });
+
+    it('maps identifiers back through escape sequences', () => {
+        const content = 'class A {\n    t = html`<p>\\u0041\\n{{ value }}</p>`;\n}\n';
+        const result = transform(content);
+        const virtualValue = result.text.indexOf('__s.value') + '__s.'.length;
+        assert.equal(originalOffsetOf(result, virtualValue), offsetOf(content, 'value'));
+    });
+
+    it('checks templates outside their class through the type argument', () => {
+        const content = 'export const t = html<Panel>`<p>{{ title }}</p>`;\n';
+        const result = transform(content);
+        assert.ok(result.text.includes('(function (this: Panel) {'), result.text);
+        assert.ok(result.text.includes('(__s["title"]);'));
+    });
+
+    it('leaves alone templates with no class, holes, other tags and member tags', () => {
+        const content = [
+            'const a = html`<p>{{ orphan }}</p>`;',
+            'class B { t = html`<p>{{ ${x} }} {{ fine }}</p>`; u = other`{{ no }}`; v = lit.html`{{ nope }}`; }',
+        ].join('\n');
+        const text = transform(content).text;
+        assert.ok(!text.includes('orphan)'));
+        assert.ok(text.includes('__s.fine'));
+        assert.ok(!text.includes('__s.no'));
+        assert.ok(!text.includes('__s.nope'));
+    });
+});

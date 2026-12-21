@@ -1,0 +1,64 @@
+{
+    "name": "@civkit/fe-tsmapper",
+    "version": "1.0.0",
+    "description": "civkit frontend: TypeScript content mapper that type-checks Civ-FE templates against their component classes",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nomagick/civkit.git"
+    },
+    "author": "nomagick@naiver.org",
+    "license": "Apache-2.0",
+    "type": "module",
+    "main": "build/index.js",
+    "types": "build/index.d.ts",
+    "bin": {
+        "civ-fe-ets": "build/cli.js",
+        "civ-fe-vscode": "build/vscode-cli.js"
+    },
+    "files": [
+        "build",
+        "!build/.tsbuildinfo",
+        "vscode-extension"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "exports": {
+        ".": "./build/index.js",
+        "./package.json": "./package.json"
+    },
+    "typescript": {
+        "contentMapper": {
+            "exec": [
+                "node",
+                "./build/main.js"
+            ],
+            "compilerOptions": [],
+            "extensions": [
+                ".html",
+                ".tpl",
+                ".ets"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "tsc -p tests/tsconfig.json && node --test --test-timeout=60000 '.test-build/**/*.test.js'"
+    },
+    "dependencies": {
+        "entities": "^9.0.0",
+        "parse5": "^8.0.0"
+    },
+    "peerDependencies": {
+        "@civkit/fe": "^1.0.0",
+        "@civkit/fe-aot": "^1.0.0",
+        "typescript": ">=7.1.0"
+    },
+    "devDependencies": {
+        "typescript": "npm:typescript@^7.1.2",
+        "vscode-oniguruma": "^2.0.1",
+        "vscode-textmate": "^9.4.1"
+    },
+    "engines": {
+        "node": ">=22.15.0"
+    }
+}

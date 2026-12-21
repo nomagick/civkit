@@ -16,5 +16,5 @@ packages/*/build/
 build-test/
 coverage/
 packages/*/LICENSE
-packages/*/examples/**/dist/
+packages/fe-examples/**/dist/
 .parcel-cache/

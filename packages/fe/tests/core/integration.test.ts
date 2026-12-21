@@ -5,7 +5,7 @@
 
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { CivComponent } from '@civkit/fe';
+import { CivComponent, html, Reactive, Template } from '@civkit/fe';
 
 describe('CivComponent Integration', () => {
     describe('basic instantiation', () => {
@@ -95,6 +95,50 @@ describe('CivComponent Integration', () => {
             instance.dispatchEvent(new CustomEvent('test', { detail: ['data'] }));
 
             assert.strictEqual(listener.mock.callCount(), 1);
+        });
+    });
+
+    describe('conditional groups', () => {
+        /** Renders a component whose template is `tpl`, with a reactive `count`. */
+        async function render(tpl: string, count: number) {
+            class Conditional extends CivComponent {
+                count = count;
+            }
+            Reactive(Conditional.prototype, 'count');
+            Template(html([tpl] as unknown as TemplateStringsArray))(Conditional);
+            const host = document.createElement('div');
+            document.body.append(host);
+            const instance = new Conditional();
+            instance.replaceElement(host);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+
+            return {
+                instance,
+                text: () => (instance.element.shadowRoot ?? instance.element).textContent?.trim(),
+            };
+        }
+        const IF_ELIF_ELSE = '<div><p *if="count > 1">many</p><p *elif="count === 1">one</p><p *else>none</p></div>';
+
+        it('shows the first branch whose expression holds', async () => {
+            assert.strictEqual((await render(IF_ELIF_ELSE, 2)).text(), 'many');
+            assert.strictEqual((await render(IF_ELIF_ELSE, 1)).text(), 'one');
+        });
+
+        it('shows the *else branch when nothing before it holds', async () => {
+            assert.strictEqual((await render(IF_ELIF_ELSE, 0)).text(), 'none');
+            assert.strictEqual((await render('<div><p *if="false">a</p><p *else>b</p></div>', 0)).text(), 'b');
+        });
+
+        it('treats an empty expression as false, not as *else', async () => {
+            assert.strictEqual((await render('<div><p *if="">a</p><p *else>b</p></div>', 0)).text(), 'b');
+            assert.strictEqual((await render('<div><p *if="false">a</p><p *elif="">b</p></div>', 0)).text(), '');
+        });
+
+        it('switches branches when the state changes', async () => {
+            const { instance, text } = await render(IF_ELIF_ELSE, 2);
+            (instance as unknown as { count: number; }).count = 0;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            assert.strictEqual(text(), 'none');
         });
     });
 });

@@ -63,7 +63,7 @@ export interface SubtreeRenderTask {
 export interface SubtreeToggleTask {
     type: DomMaintenanceTaskType.SUBTREE_TOGGLE;
     anchor: Node;
-    exprGroup: [string, Element][];
+    exprGroup: [string | null, Element][];
     ns?: Record<string, unknown>;
 }
 

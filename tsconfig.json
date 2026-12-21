@@ -17,6 +17,8 @@
         { "path": "packages/pino" },
         { "path": "packages/schedule" },
         { "path": "packages/fe" },
-        { "path": "packages/fe-aot" }
+        { "path": "packages/fe-aot" },
+        { "path": "packages/fe-tsmapper" },
+        { "path": "packages/fe-rsbuild" }
     ]
 }

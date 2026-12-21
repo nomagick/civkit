@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { nsCollection } from "../protocol.ts";
 
 
@@ -206,31 +207,22 @@ function _noop(strings: TemplateStringsArray, ...values: any[]): string {
     return result;
 }
 
-export const html = _noop;
+export function html<_Host = unknown>(strings: TemplateStringsArray, ...values: any[]): string {
+    return _noop(strings, ...values);
+}
+
 export const css = _noop;
-export function xhtml(strings: TemplateStringsArray, ...values: any[]): TypedString {
-    let result = '';
-    for (let i = 0; i < strings.length; i++) {
-        result += strings[i];
-        if (i < values.length) {
-            result += values[i];
-        }
-    }
+
+export function xhtml<_Host = unknown>(strings: TemplateStringsArray, ...values: any[]): TypedString {
     return {
-        value: result,
+        value: _noop(strings, ...values),
         type: 'application/xhtml+xml'
     };
 }
-export function svg(strings: TemplateStringsArray, ...values: any[]): TypedString {
-    let result = '';
-    for (let i = 0; i < strings.length; i++) {
-        result += strings[i];
-        if (i < values.length) {
-            result += values[i];
-        }
-    }
+
+export function svg<_Host = unknown>(strings: TemplateStringsArray, ...values: any[]): TypedString {
     return {
-        value: result,
+        value: _noop(strings, ...values),
         type: 'image/svg+xml'
     };
 }

@@ -1,0 +1,33 @@
+{
+    "scopeName": "inline.civ-fe.template-expression",
+    "injectionSelector": "L:text.html -comment, L:text.xml -comment, L:meta.embedded.block.html -comment, L:meta.embedded.block.xml -comment",
+    "patterns": [
+        { "include": "#interpolation" },
+        { "include": "#directive-attribute" }
+    ],
+    "repository": {
+        "interpolation": {
+            "begin": "\\{\\{",
+            "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.civ-fe" } },
+            "end": "\\}\\}",
+            "endCaptures": { "0": { "name": "punctuation.section.embedded.end.civ-fe" } },
+            "contentName": "meta.embedded.expression.civ-fe source.js",
+            "patterns": [{ "include": "source.js" }]
+        },
+        "directive-attribute": {
+            "comment": "Template attributes (see @civkit/fe protocol.ts): :x ::x .x @x @@x *x $x and the civ:, bind:, attr:, prop:, on:, document-on:, ref:, use:, render: prefixes. Starts at the whitespace before the name, as the XML grammar's attribute rule does, so this injection wins the tie.",
+            "begin": "(?:(?<=\\s)|\\s+)((?:@@|::|[:.@*$]|(?:civ:)?(?:bind|attr|prop|on|document-on|ref|use|render):|civ:)[\\w.:$-]*)\\s*(=)\\s*([\"'])",
+            "beginCaptures": {
+                "1": { "name": "entity.other.attribute-name.civ-fe" },
+                "2": { "name": "punctuation.separator.key-value.html" },
+                "3": { "name": "string.quoted.html punctuation.definition.string.begin.html" }
+            },
+            "end": "\\3",
+            "endCaptures": {
+                "0": { "name": "string.quoted.html punctuation.definition.string.end.html" }
+            },
+            "contentName": "meta.embedded.expression.civ-fe source.js",
+            "patterns": [{ "include": "source.js" }]
+        }
+    }
+}

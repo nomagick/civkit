@@ -1,0 +1,45 @@
+{
+    "name": "civ-fe-templates",
+    "displayName": "Civ-FE Templates",
+    "description": "Highlights Civ-FE templates: html`` (HTML), xhtml`` and svg`` (XML) tagged strings, and the JavaScript in {{ }} and template attributes. Opens .ets as TypeScript and .tpl as HTML.",
+    "publisher": "civkit",
+    "version": "0.0.0",
+    "license": "Apache-2.0",
+    "engines": {
+        "vscode": "^1.80.0"
+    },
+    "categories": [
+        "Programming Languages"
+    ],
+    "contributes": {
+        "languages": [
+            {
+                "id": "typescript",
+                "extensions": [".ets"]
+            },
+            {
+                "id": "html",
+                "extensions": [".tpl"]
+            }
+        ],
+        "grammars": [
+            {
+                "scopeName": "inline.civ-fe.tagged-template",
+                "path": "./syntaxes/tagged-template.tmLanguage.json",
+                "injectTo": ["source.ts", "source.tsx", "source.js", "source.js.jsx"],
+                "embeddedLanguages": {
+                    "meta.embedded.block.html": "html",
+                    "meta.embedded.block.xml": "xml"
+                }
+            },
+            {
+                "scopeName": "inline.civ-fe.template-expression",
+                "path": "./syntaxes/template-expression.tmLanguage.json",
+                "injectTo": ["text.html.basic", "text.html.derivative", "text.xml", "source.ts", "source.tsx", "source.js", "source.js.jsx"],
+                "embeddedLanguages": {
+                    "meta.embedded.expression.civ-fe": "javascript"
+                }
+            }
+        ]
+    }
+}

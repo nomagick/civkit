@@ -1,0 +1,22 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "module": "preserve",
+        "rewriteRelativeImportExtensions": true,
+        "importHelpers": false,
+        "lib": [
+            "es2022"
+        ],
+        "types": [
+            "node"
+        ]
+    },
+    "references": [
+        {
+            "path": "../fe"
+        },
+        {
+            "path": "../fe-aot"
+        }
+    ]
+}

@@ -1,0 +1,37 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": [
+            "ES2022",
+            "DOM",
+            "DOM.Iterable",
+            "ESNext.Disposable"
+        ],
+        "module": "es2022",
+        "moduleResolution": "bundler",
+        "isolatedModules": true,
+        "rootDir": "./",
+        "outDir": "../build/basics",
+        "sourceMap": true,
+        "strict": true,
+        "importHelpers": false,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noImplicitReturns": true,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true,
+        "esModuleInterop": true,
+        "forceConsistentCasingInFileNames": true,
+        "skipLibCheck": true,
+        "useDefineForClassFields": false,
+        "experimentalDecorators": true,
+        "rewriteRelativeImportExtensions": true
+    },
+    "include": [
+        "**/*.ts",
+        "**/*.ets"
+    ],
+    "contentMappers": [
+        { "package": "@civkit/fe-tsmapper", "outputExtensions": { ".ets": ".js" } }
+    ]
+}

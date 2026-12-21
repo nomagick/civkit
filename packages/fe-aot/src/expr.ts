@@ -13,6 +13,25 @@ interface TextEdit {
     start: number;
     end: number;
     replacement: string;
+    /** Set when the edit rewrites a free identifier into a scope lookup. */
+    ref?: Omit<ScopeReference, 'start' | 'end'>;
+}
+
+/**
+ * A free identifier in a template expression: one that the runtime resolves through
+ * `ns`, then the component, then `globalThis` (see `resolveScope`).
+ */
+export interface ScopeReference {
+    /** Offsets of the identifier in the analyzed source. */
+    start: number;
+    end: number;
+    name: string;
+    /** `SCOPE_READ`, `SCOPE_WRITE` or `SCOPE_PROBE`. */
+    mode: number;
+    /** The access must be parenthesized: it is the callee of `new`. */
+    parens: boolean;
+    /** Shorthand property (`{ x }`): the key must be kept when the value is rewritten. */
+    shorthand: boolean;
 }
 
 interface RewriteContext {
@@ -212,6 +231,7 @@ function walkAssignmentTarget(
                     start: target.start,
                     end: target.end,
                     replacement: formatScopeAccess(ctx, target.name, false, mode),
+                    ref: { name: target.name, mode, parens: false, shorthand: false },
                 });
             }
             break;
@@ -253,6 +273,7 @@ function walkAssignmentTarget(
                                     start: prop.value.start,
                                     end: prop.value.end,
                                     replacement: `${prop.value.name}: ${formatScopeAccess(ctx, prop.value.name, false, SCOPE_WRITE)}`,
+                                    ref: { name: prop.value.name, mode: SCOPE_WRITE, parens: false, shorthand: true },
                                 });
                             }
                         } else if (
@@ -264,6 +285,7 @@ function walkAssignmentTarget(
                                     start: prop.value.left.start,
                                     end: prop.value.left.end,
                                     replacement: `${prop.value.left.name}: ${formatScopeAccess(ctx, prop.value.left.name, false, SCOPE_WRITE)}`,
+                                    ref: { name: prop.value.left.name, mode: SCOPE_WRITE, parens: false, shorthand: true },
                                 });
                             }
                             walkNode(prop.value.right, scopes, edits, ctx);
@@ -304,6 +326,7 @@ function walkNode(
                     start: node.start,
                     end: node.end,
                     replacement: formatScopeAccess(ctx, node.name, inNewCallee),
+                    ref: { name: node.name, mode: SCOPE_READ, parens: inNewCallee, shorthand: false },
                 });
             }
             return;
@@ -340,6 +363,7 @@ function walkNode(
                                 start: prop.value.start,
                                 end: prop.value.end,
                                 replacement: `${prop.value.name}: ${formatScopeAccess(ctx, prop.value.name)}`,
+                                ref: { name: prop.value.name, mode: SCOPE_READ, parens: false, shorthand: true },
                             });
                         }
                     } else {
@@ -572,6 +596,7 @@ function walkNode(
                     start: node.argument.start,
                     end: node.argument.end,
                     replacement: formatScopeAccess(ctx, node.argument.name, false, SCOPE_PROBE),
+                    ref: { name: node.argument.name, mode: SCOPE_PROBE, parens: false, shorthand: false },
                 });
                 return;
             }
@@ -805,5 +830,113 @@ export function compileForExpression(expr: string, options: CompileExprOptions =
         code,
         boundNames,
         operator,
+    };
+}
+
+function toScopeReferences(edits: TextEdit[], offset: number): ScopeReference[] {
+    const refs: ScopeReference[] = [];
+    for (const edit of edits) {
+        if (edit.ref) {
+            refs.push({ ...edit.ref, start: edit.start - offset, end: edit.end - offset });
+        }
+    }
+
+    return refs.sort((a, b) => a.start - b.start);
+}
+
+function analysisContext(): RewriteContext {
+    return { scopeHelper: DEFAULT_SCOPE_HELPER, thisIdent: THIS_IDENT, rawNsIdent: RAW_NS_IDENT };
+}
+
+/**
+ * Lists the free identifiers of a template expression, the ones `rewriteJsExpression` would
+ * turn into scope lookups. Offsets are relative to `expr` itself (no trimming), so tooling can
+ * map them back to the template. `boundNames` are treated as already in scope.
+ *
+ * Throws a `SyntaxError` (with acorn's `pos`, relative to `expr`) when the expression does not parse.
+ */
+export function collectScopeReferences(expr: string, boundNames: string[] = []): ScopeReference[] {
+    const wrapped = `(${expr}\n)`;
+    let ast: AnyNode;
+    try {
+        ast = acorn.parse(wrapped, { ecmaVersion: 'latest', sourceType: 'script' }) as AnyNode;
+    } catch (err: any) {
+        if (typeof err?.pos === 'number') {
+            err.pos = Math.max(0, Math.min(expr.length, err.pos - 1));
+        }
+        throw err;
+    }
+    if (ast.body.length !== 1 || ast.body[0].type !== 'ExpressionStatement') {
+        throw new SyntaxError(`Template expressions must be a single expression: ${expr.trim()}`);
+    }
+
+    const edits: TextEdit[] = [];
+    walkNode(ast, boundNames.length ? [new Set(boundNames)] : [], edits, analysisContext());
+
+    return toScopeReferences(edits, 1);
+}
+
+export interface SourceRange {
+    start: number;
+    end: number;
+}
+
+export interface ForExpressionAnalysis {
+    /** The binding pattern, after any leading `const` / `let` / `var`. */
+    pattern: SourceRange;
+    operator: 'in' | 'of';
+    /** The iterated expression. */
+    iterable: SourceRange;
+    /** Names the pattern binds, in the order `compileForExpression` reports them. */
+    boundNames: string[];
+    /** Free identifiers in the pattern (computed keys, defaults) and the iterable. */
+    references: ScopeReference[];
+}
+
+/**
+ * Analyzes a `*for` expression the way `compileForExpression` reads it. Offsets are relative
+ * to `expr`. `boundNames` are names already in scope (from enclosing loops).
+ */
+export function analyzeForExpression(expr: string, boundNames: string[] = []): ForExpressionAnalysis {
+    // `for (x of y)` parses with or without a declaration keyword; the AST tells which it was.
+    const prefix = 'for (';
+    const wrapped = `${prefix}${expr}\n) {}`;
+    const offset = prefix.length;
+
+    let ast: AnyNode;
+    try {
+        ast = acorn.parse(wrapped, { ecmaVersion: 'latest', sourceType: 'script' }) as AnyNode;
+    } catch (err: any) {
+        if (typeof err?.pos === 'number') {
+            err.pos = Math.max(0, Math.min(expr.length, err.pos - offset));
+        }
+        throw err;
+    }
+    const stmt = ast.body[0];
+    if (ast.body.length !== 1 || !stmt || (stmt.type !== 'ForOfStatement' && stmt.type !== 'ForInStatement')) {
+        throw new SyntaxError(`Invalid *for expression: ${expr.trim()}`);
+    }
+
+    const ctx = analysisContext();
+    const outer = boundNames.length ? [new Set(boundNames)] : [];
+    const left = stmt.left as AnyNode;
+    const patternNode = (left.type === 'VariableDeclaration' ? left.declarations[0].id : left) as AnyNode;
+    const rightNode = stmt.right as AnyNode;
+    if (patternNode.type !== 'Identifier' && patternNode.type !== 'ArrayPattern' && patternNode.type !== 'ObjectPattern') {
+        throw new SyntaxError(`Invalid *for expression: ${expr.trim()}`);
+    }
+
+    const names: string[] = [];
+    const patternScope = new Set<string>();
+    const edits: TextEdit[] = [];
+    collectPatternBindings(patternNode, patternScope, [...outer, patternScope], edits, ctx, names);
+    walkNode(rightNode, outer, edits, ctx);
+
+    return {
+        pattern: { start: patternNode.start - offset, end: patternNode.end - offset },
+        operator: stmt.type === 'ForOfStatement' ? 'of' : 'in',
+        iterable: { start: rightNode.start - offset, end: rightNode.end - offset },
+        boundNames: names,
+        references: toScopeReferences(edits, offset),
     };
 }

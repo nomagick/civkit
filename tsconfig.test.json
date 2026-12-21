@@ -13,7 +13,9 @@
     ],
     "exclude": [
         "${configDir}/packages/fe/tests",
-        "${configDir}/packages/fe-aot/tests"
+        "${configDir}/packages/fe-aot/tests",
+        "${configDir}/packages/fe-tsmapper/tests",
+        "${configDir}/packages/fe-rsbuild/tests"
     ],
     "references": [
         { "path": "packages/core" },
@@ -32,6 +34,8 @@
         { "path": "packages/pino" },
         { "path": "packages/schedule" },
         { "path": "packages/fe" },
-        { "path": "packages/fe-aot" }
+        { "path": "packages/fe-aot" },
+        { "path": "packages/fe-tsmapper" },
+        { "path": "packages/fe-rsbuild" }
     ]
 }

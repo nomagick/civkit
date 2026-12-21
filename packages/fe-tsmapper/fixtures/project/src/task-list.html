@@ -1,0 +1,11 @@
+<main>
+    <h1>{{ heading }} ({{ remainingCount }} remaining)</h1>
+    <input *model="draft" @keydown="$event.key === 'Enter' && draft.trim()" />
+    <ul *if="tasks.length">
+        <li *for="[idx, task] of tasks.entries()" @click="select(task)" :class="{ picked: selected === task }">
+            {{ idx + 1 }}. {{ task.title.toUpperCase() }}
+        </li>
+    </ul>
+    <p *elif="tasks.length === 0 &amp;&amp; !draft">All done.</p>
+    <p *else>Type a task.</p>
+</main>

@@ -1,0 +1,18 @@
+{
+    "compilerOptions": {
+        "target": "es2022",
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true,
+        "noUnusedLocals": true,
+        "allowImportingTsExtensions": true,
+        "experimentalDecorators": true,
+        "useDefineForClassFields": false,
+        "skipLibCheck": true,
+        "lib": ["es2022", "ESNext.Iterator", "ESNext.Disposable", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+        "types": []
+    },
+    "include": ["src"],
+    "contentMappers": [{ "package": "@civkit/fe-tsmapper" }]
+}

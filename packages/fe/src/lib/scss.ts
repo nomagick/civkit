@@ -1,4 +1,4 @@
-import sass from 'sass';
+import { compileString } from 'sass';
 
 export function scss(strings: TemplateStringsArray, ...values: any[]): string {
     let result = '';
@@ -9,5 +9,5 @@ export function scss(strings: TemplateStringsArray, ...values: any[]): string {
         }
     }
 
-    return sass.compileString(result, { style: 'compressed' }).css;
+    return compileString(result, { style: 'compressed' }).css;
 }
