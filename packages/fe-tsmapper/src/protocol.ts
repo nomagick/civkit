@@ -8,14 +8,16 @@ export const SpanMapKind = {
     Verbatim: 0,
     /** Segment mapped as a whole; interior positions clamp to its endpoints. */
     Atom: 1,
-    /** Atom geometry whose virtual and original texts name the same logical entity. */
-    Alias: 2,
 } as const;
 export type SpanMapKind = typeof SpanMapKind[keyof typeof SpanMapKind];
 
 /** Language-service features a segment takes part in. Diagnostics map regardless. */
 export const SpanMapFeature = {
     None: 0,
+    Formatting: 2048,
+    InlayHints: 4096,
+    LinkedEditing: 65536,
+    AutoInsert: 131072,
     All: 1048575,
 } as const;
 
@@ -42,7 +44,6 @@ export interface Diagnostic {
 
 export interface TransformResult extends MappedOutput {
     diagnostics?: Diagnostic[];
-    supplemental?: MappedOutput[];
 }
 
 export interface InitializeParams {

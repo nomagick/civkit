@@ -180,4 +180,18 @@ describe('language service features through the mapper', () => {
         const uses = [0, 1].map((nth) => client.position('src/task-item.ets', 'progress', nth)).map((p) => `${p.line}:${p.character}`).sort();
         assert.deepEqual(edits, uses);
     });
+
+    it('leaves templates alone when formatting', async () => {
+        const file = 'src/task-item.ets';
+        const result: any[] = await client.request('textDocument/formatting', {
+            textDocument: { uri: client.uri(file) },
+            options: { tabSize: 4, insertSpaces: true },
+        });
+        // The formatter sees the generated code (`__s.task` for `task`); its edits there would
+        // land in the template wrongly.
+        const first = client.position(file, 'html`').line;
+        const last = client.position(file, 'css`').line;
+        const inTemplate = result.filter((e) => e.range.end.line >= first && e.range.start.line < last);
+        assert.deepEqual(inTemplate, []);
+    });
 });

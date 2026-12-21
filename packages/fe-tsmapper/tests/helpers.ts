@@ -16,9 +16,18 @@ export const tscBin = path.join(path.dirname(createRequire(import.meta.url).reso
 
 /**
  * Checks a transform result against the protocol's rules: segments ordered and disjoint in
- * virtual space, inside both texts, and verbatim segments identical to their original.
+ * virtual space, disjoint in the original, inside both texts, and verbatim segments identical to
+ * their original.
  */
 export function assertValidMappings(result: TransformResult, original: string) {
+    const byOriginal = [...result.mappings ?? []].sort((a, b) => a[2] - b[2]);
+    for (let i = 1; i < byOriginal.length; i++) {
+        const [, , prevStart, prevLength] = byOriginal[i - 1];
+        const [, , start, length] = byOriginal[i];
+        if (prevLength && length) {
+            assert.ok(start >= prevStart + prevLength, `original ranges at ${prevStart} and ${start} overlap`);
+        }
+    }
     let lastVirtualEnd = 0;
     for (const [vStart, vLength, oStart, oLength, kind] of result.mappings ?? []) {
         assert.ok(vStart >= lastVirtualEnd, `segment at ${vStart} overlaps the previous one`);

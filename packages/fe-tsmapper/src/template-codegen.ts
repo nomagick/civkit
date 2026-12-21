@@ -3,7 +3,7 @@ import { stripTrailingSemicolon } from '@civkit/fe/jit';
 import { attrToTrait, type Traits } from '@civkit/fe/protocol';
 import { parseTemplateSpans } from '@civkit/fe/template-parser';
 import { HOLE_MARKER } from './ets-source.ts';
-import { MappedCodeBuilder } from './mapped-code.ts';
+import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
 import type { Diagnostic } from './protocol.ts';
 import type { SourceRange, SourceText } from './source-text.ts';
 import type { TemplateElement, TemplateNode } from './template-document.ts';
@@ -51,11 +51,9 @@ export class TemplateCodeGenerator {
         protected readonly access: ScopeAccess,
     ) { }
 
-    /** Opens the block's scope: helper types and `__s`, typed by `hostType` (already written by the caller). */
-    writePrelude(writeHostType: () => void) {
-        this.out.append(PRELUDE).append('\nconst __s = this as unknown as __CivScope<');
-        writeHostType();
-        this.out.append('>;\n');
+    /** Opens the block's scope: helper types, and `__s`, the component of type `hostType`. */
+    writePrelude(hostType: string) {
+        this.out.append(`${PRELUDE}\nconst __s = this as unknown as __CivScope<${hostType}>;\n`);
     }
 
     writeNodes(nodes: readonly TemplateNode[], scope: readonly string[]) {
@@ -282,7 +280,7 @@ export class TemplateCodeGenerator {
             if (ref.start < range.start || ref.end > range.end) {
                 continue;
             }
-            this.out.appendSource(expr.slice(cursor, ref.start));
+            this.out.appendSource(expr.slice(cursor, ref.start), { features: TEMPLATE_FEATURES });
             if (ref.shorthand) {
                 this.out.append(`${ref.name}: `);
             }
@@ -291,16 +289,16 @@ export class TemplateCodeGenerator {
             }
             const name = expr.slice(ref.start, ref.end);
             if (this.access === 'property') {
-                this.out.append('__s.').appendSource(name);
+                this.out.append('__s.').appendSource(name, { features: TEMPLATE_FEATURES });
             } else {
-                this.out.appendAnchored('__s["', name).appendSource(name).append('"]');
+                this.out.appendAnchored('__s["', name).appendSource(name, { features: TEMPLATE_FEATURES }).append('"]');
             }
             if (ref.parens) {
                 this.out.append(')');
             }
             cursor = ref.end;
         }
-        this.out.appendSource(expr.slice(cursor, range.end));
+        this.out.appendSource(expr.slice(cursor, range.end), { features: TEMPLATE_FEATURES });
     }
 
     protected _reportInvalid(expr: SourceText, err: unknown) {

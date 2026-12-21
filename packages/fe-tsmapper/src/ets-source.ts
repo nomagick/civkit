@@ -24,10 +24,11 @@ export interface EtsClass {
     name?: string;
     /** Declared with `declare`, or inside an ambient context: nothing there runs. */
     ambient: boolean;
+    /** Offset of the `}` closing the class body; absent while it is missing, as during an edit. */
+    bodyEnd?: number;
 }
 
 export interface EtsTemplate {
-    tag: string;
     /** The type argument, as in html<TaskItem>`...`. */
     typeArgument?: SourceRange;
     /** The template literal, backticks included. */
@@ -77,7 +78,6 @@ interface LiteralPart {
  */
 export class EtsSourceFile {
     readonly templates: EtsTemplate[] = [];
-    readonly classes: EtsClass[] = [];
 
     constructor(
         readonly fileName: string,
@@ -104,13 +104,13 @@ export class EtsSourceFile {
 
     protected _readClass(node: ClassLikeDeclaration): EtsClass {
         const declared = node.getModifiers()?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false;
-        const cls: EtsClass = {
+        const closingBrace = node.end - 1;
+
+        return {
             name: node.name?.text,
             ambient: declared || (node.flags & NodeFlags.Ambient) !== 0,
+            bodyEnd: this.text[closingBrace] === '}' ? closingBrace : undefined,
         };
-        this.classes.push(cls);
-
-        return cls;
     }
 
     protected _readTemplate(node: TaggedTemplateExpression, host: EtsClass | undefined) {
@@ -132,7 +132,6 @@ export class EtsSourceFile {
         }
 
         this.templates.push({
-            tag: node.tag.text,
             typeArgument: typeArg ? { start: typeArg.getStart(), end: typeArg.end } : undefined,
             literal: { start: template.getStart(), end: template.end },
             holes,

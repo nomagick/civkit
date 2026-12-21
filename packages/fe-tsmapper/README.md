@@ -75,17 +75,20 @@ With Rsbuild, [`@civkit/fe-rsbuild`](../fe-rsbuild/README.md) runs both before b
 
 ```sh
 npx civ-fe-vscode install     # the Civ-FE Templates extension, through VS Code's `code` command
-npx civ-fe-vscode settings    # file associations in ./.vscode/settings.json, for the whole team
+npx civ-fe-vscode settings    # .tpl as HTML in ./.vscode/settings.json, for the whole team
 ```
 
-The extension is a grammar-only VS Code extension, shipped in this package. It provides:
+The extension is shipped in this package: grammars, plus a few lines that register the mapped extensions with the TypeScript 7 extension. It provides:
 - highlighting of `html` tagged strings as HTML, and of `xhtml` / `svg` as XML (`${}` holes stay TypeScript);
 - JavaScript highlighting in `{{ }}` and in template attributes (`:attr`, `.prop`, `@event`, `@@event`, `*if`, `$ref`, `civ:…`, `bind:…`, and the rest), in tagged strings and in `.html` / `.tpl` files;
-- `.ets` opened as TypeScript and `.tpl` as HTML.
+- `.ets` highlighted as TypeScript, as a language of its own (`civ-ets`) with a file icon, and `.tpl` opened as HTML;
+- the mapped extensions (`.ets`, `.html`, `.tpl`) registered with the TypeScript 7 extension, which then has its language server serve these files (hover, errors, …) from the moment one opens, even with no `.ts` file of the project open.
 
 `install` takes `--code code-insiders` for another VS Code build, and `--extensions-dir <dir>` to pass on. `civ-fe-vscode vsix [file]` only writes the `.vsix`, for *Extensions › … › Install from VSIX…*.
 
-`settings` adds just the file associations (`.ets` → TypeScript, `.tpl` → HTML), so the language server sees `.ets` files for teammates without the extension. It leaves a `settings.json` that has comments untouched, and prints the lines to add instead.
+`settings` adds just the `.tpl` → HTML file association. It leaves a `settings.json` that has comments untouched, and prints the lines to add instead.
+
+Do not associate `.ets` with `typescript`, in the extension's place or in `files.associations`. The TypeScript 7 extension syncs content-mapped files with the language server by their extension, on top of TypeScript documents: an `.ets` opened as `typescript` has each edit sent twice, and the server's copy of the file goes wrong (highlighting, errors and hints drift from the text). `settings` removes a `"*.ets": "typescript"` association it finds. The language server handles `.ets` files without any association.
 
 ### Options
 
@@ -94,6 +97,8 @@ The extension is a grammar-only VS Code extension, shipped in this package. It p
 ```
 
 `tags` lists the tag names checked in `.ets` files.
+
+`trace`, an absolute file path, makes the mapper append each `transform` request (the text TypeScript sent) and its result to that file, one JSON object per line. For diagnosing what the language server asks of the mapper.
 
 ## Diagnostics
 
@@ -104,7 +109,8 @@ The mapper itself reports one error, `civ9001`, for expressions the runtime coul
 ## Limitations
 
 - **Private members and `.html` files.** A private member used only from a `.html` template is reported as unused (TS6133), since TypeScript counts references to private members only within the class's own file. Make such members `protected`. In `.ets` files, private members work as they do at runtime.
-- **Error reporting needs `noImplicitAny`.** `.html` templates reach members by element access (`__s["name"]`), so private members are reachable. A misspelled member is therefore reported only under `noImplicitAny` (part of `strict`).
+- **Error reporting needs `noImplicitAny`.** `.html` templates, and `.ets` templates checked through a type argument from outside their class, reach members by element access (`__s["name"]`), so private members are reachable. A misspelled member is therefore reported only under `noImplicitAny` (part of `strict`). Templates written in their class are checked from inside it, by property access.
+- **Editing features in templates.** The formatter, linked editing and auto-insert leave template text alone, and so do inlay hints: TypeScript would compute them on the generated code. In `.ets` files, the code around templates is formatted as usual.
 - **Rename from a cursor at an identifier's first character.** Renaming from a template fails when the cursor sits exactly on the first character of an identifier that directly follows other expression text, as in `Math.round(progress)`. TypeScript resolves that boundary to the preceding mapped text. Anywhere else in the identifier works.
 - **Templates with `${…}` holes.** Expressions containing a hole are not checked.
 - **Child-component bindings.** `.prop` on a child component (`<TaskItem .task="…">`) is checked as an expression, not against the child component's property type.

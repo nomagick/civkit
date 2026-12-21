@@ -94,7 +94,7 @@ describe('EtsTemplateFile', () => {
         return result;
     };
 
-    it('keeps the file and checks a template in place, inside the class it decorates', () => {
+    it('keeps the file as written and checks a template at the end of its class', () => {
         const content = [
             "import { html, Template, CivComponent } from '@civkit/fe';",
             '@Template(html`<p>{{ secret }}</p>`)',
@@ -104,11 +104,23 @@ describe('EtsTemplateFile', () => {
             '',
         ].join('\n');
         const result = transform(content);
-        const literal = content.indexOf('`');
-        assert.ok(result.text.startsWith(content.slice(0, literal) + '`${(function (this: InstanceType<typeof A>) {\n'), result.text);
-        assert.ok(result.text.endsWith('})}`)\nexport class A extends CivComponent {\n    private secret = 1;\n}\n'), result.text);
+        const classEnd = content.lastIndexOf('}');
+        assert.ok(result.text.startsWith(content.slice(0, classEnd)), result.text);
+        assert.ok(result.text.slice(classEnd).startsWith('\nstatic { const __civClass = this;\n;(function (this: InstanceType<typeof __civClass>) {\n'), result.text);
+        assert.ok(result.text.endsWith('});\n}\n}\n'), result.text);
+        // Inside the class: property access, private members included.
         const virtualSecret = result.text.indexOf('__s.secret') + '__s.'.length;
         assert.equal(originalOffsetOf(result, virtualSecret), offsetOf(content, 'secret }}'));
+        // The template text itself is left unmapped in the copy of the file: the check maps it.
+        assert.equal(originalOffsetOf(result, content.indexOf('secret }}')), undefined);
+    });
+
+    it('checks a template of a class declared inside a function, in that function', () => {
+        const content = 'export function make(n: number) {\n    return class Made { t = html`<p>{{ n2 }}</p>`; n2 = n; };\n}\n';
+        const result = transform(content);
+        const block = result.text.indexOf('static {');
+        assert.ok(block > 0 && block < result.text.indexOf('};\n}'), result.text);
+        assert.equal(originalOffsetOf(result, result.text.indexOf('__s.n2') + '__s.'.length), offsetOf(content, 'n2 }}'));
     });
 
     it('maps identifiers back through escape sequences', () => {
@@ -116,6 +128,22 @@ describe('EtsTemplateFile', () => {
         const result = transform(content);
         const virtualValue = result.text.indexOf('__s.value') + '__s.'.length;
         assert.equal(originalOffsetOf(result, virtualValue), offsetOf(content, 'value'));
+    });
+
+    it('keeps the map valid in the half-typed states of an edit', () => {
+        // Each used to map one original range twice, or out of order.
+        const templates = [
+            '<p>${x}{{ a }}</p>',
+            '<p :title="a" class="${x}">{{ b }}</p>',
+            '<p :title="a" *if="b">x</p>',
+            '<p :title="x" *for="x of xs">{{ x }}</p>',
+            '<b\\utton @click="a++">-</button>',
+            '<p *if="b">1</p><p *else>{{ a - b }} to go.</p{>',
+            '<p>{{ a - b </p>',
+        ];
+        for (const tpl of templates) {
+            transform(`declare const x: string;\nclass A { a = 1; b = true; xs = [1]; t = html\`${tpl}\`; }\n`);
+        }
     });
 
     it('checks templates outside their class through the type argument', () => {

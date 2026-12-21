@@ -1,0 +1,10 @@
+{
+    "$comment": "An .ets file is TypeScript. It is a language of its own, not `typescript`: the TypeScript 7 extension syncs content-mapped files (by extension) on top of TypeScript documents, so an .ets opened as `typescript` would have each edit applied twice.",
+    "name": "TypeScript (.ets)",
+    "scopeName": "source.ets",
+    "patterns": [
+        {
+            "include": "source.ts"
+        }
+    ]
+}

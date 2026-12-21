@@ -1,7 +1,7 @@
 import { basename, extname } from 'node:path';
 import { ComponentDirective } from './component-directive.ts';
-import { EtsSourceFile, type EtsTemplate, type TypeScriptParser } from './ets-source.ts';
-import { MappedCodeBuilder } from './mapped-code.ts';
+import { EtsSourceFile, type EtsClass, type EtsTemplate, type TypeScriptParser } from './ets-source.ts';
+import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
 import type { Diagnostic, TransformResult } from './protocol.ts';
 import { SourceText, type SourceRange } from './source-text.ts';
 import { TemplateCodeGenerator, type ScopeAccess } from './template-codegen.ts';
@@ -41,7 +41,7 @@ export class HtmlTemplateFile {
 
         const gen = new TemplateCodeGenerator(out, 'element');
         out.append('(function (this: __Host) {\n');
-        gen.writePrelude(() => out.append('__Host'));
+        gen.writePrelude('__Host');
         gen.writeNodes(this.document.nodes, []);
         out.append('});\n');
         out.append('declare const __civTemplateText: string;\nexport default __civTemplateText;\n');
@@ -53,13 +53,13 @@ export class HtmlTemplateFile {
         const directive = this.directive;
         const writeSpecifier = () => {
             if (directive?.specifier) {
-                out.append('"').appendSource(directive.specifier).append('"');
+                out.append('"').appendSource(directive.specifier, { features: TEMPLATE_FEATURES }).append('"');
             } else {
                 out.append(JSON.stringify(this.siblingSpecifier));
             }
         };
         if (directive?.exportName) {
-            out.append('import type { ').appendSource(directive.exportName).append(' as __Host } from ');
+            out.append('import type { ').appendSource(directive.exportName, { features: TEMPLATE_FEATURES }).append(' as __Host } from ');
             writeSpecifier();
             out.append(';\n');
 
@@ -83,20 +83,27 @@ interface CheckedTemplate {
     /** Host type text, written where the check needs it. */
     hostType: string;
     access: ScopeAccess;
+    /** The class whose body the check goes in; the end of the file without one. */
+    within?: EtsClass;
 }
+
+/** Inside a class's static block, the class itself: `this` there is its constructor. */
+const CLASS_REF = '__civClass';
 
 /**
  * An `.ets` file: TypeScript whose tagged templates (`html`, `xhtml`, `svg`) are type-checked.
- * The file maps to itself, except that each checked template's literal is replaced, in place,
- * with one whose only hole holds the generated check:
+ * The file maps to itself, template literals included and left as they are; only their text is
+ * unmapped there. The checks are added after it, and they map the template text:
  *
- *     html`<p>{{ name }}</p>`  ->  html`${(function (this: Host) { … __s.name … })}`
+ *     class A { @Template(html`<p>{{ name }}</p>`) … }
+ *       ->  class A { … static { const __civClass = this; (function (this: InstanceType<typeof __civClass>) { … __s.name … }); } }
  *
- * The tag call keeps its type, and the check sits where the template text was, so the file's
- * code and template text stay in order. The template runs against:
- * - the class it is written in, decorators included: checked from inside that class, so
- *   private members are reachable, as the runtime reaches them;
- * - otherwise the class its type argument names (html<TaskItem>`...`).
+ * - A template in a class, decorators included, runs against that class. Its check goes in a
+ *   static block at the end of the class body: in the class's own scope, however it is declared
+ *   (in a function, as a class expression), and inside the class, so private members are
+ *   reachable, as the runtime reaches them.
+ * - Otherwise a type argument names the class (html<TaskItem>`...`). The check goes at the end of
+ *   the enclosing class body, or of the file, and reaches members by element access.
  *
  * Templates with neither are not checked.
  */
@@ -114,18 +121,37 @@ export class EtsTemplateFile {
 
     transform(): TransformResult {
         const out = new MappedCodeBuilder();
-        let cursor = 0;
-        for (const checked of this._checkedTemplates()) {
-            const literal = checked.template.literal;
-            if (literal.start < cursor) {
-                // Inside a template already replaced (in one of its holes).
-                continue;
+        const checked = this._checkedTemplates();
+        const byClass = new Map<EtsClass, CheckedTemplate[]>();
+        const atEnd: CheckedTemplate[] = [];
+        for (const x of checked) {
+            if (x.within) {
+                byClass.set(x.within, [...byClass.get(x.within) ?? [], x]);
+            } else {
+                atEnd.push(x);
             }
-            out.appendOriginal(this.content, cursor, literal.start);
-            this._writeLiteral(out, checked);
-            cursor = literal.end;
+        }
+        // In file order: each literal as written, and each class's checks before its closing brace.
+        const stops: { at: number; literal?: EtsTemplate; checks?: CheckedTemplate[]; }[] = [
+            ...checked.map((x) => ({ at: x.template.literal.start, literal: x.template })),
+            ...[...byClass].map(([cls, list]) => ({ at: cls.bodyEnd!, checks: list })),
+        ].sort((a, b) => a.at - b.at);
+
+        let cursor = 0;
+        for (const stop of stops) {
+            out.appendOriginal(this.content, cursor, stop.at);
+            cursor = stop.at;
+            if (stop.literal) {
+                this._writeLiteral(out, stop.literal);
+                cursor = stop.literal.literal.end;
+            } else if (stop.checks) {
+                out.append(`\nstatic { const ${CLASS_REF} = this;\n`);
+                stop.checks.forEach((x) => this._writeCheck(out, x));
+                out.append('}\n');
+            }
         }
         out.appendOriginal(this.content, cursor, this.content.length);
+        atEnd.forEach((x) => this._writeCheck(out, x));
 
         return { ...out.build('.ts'), diagnostics: this.diagnostics };
     }
@@ -134,34 +160,51 @@ export class EtsTemplateFile {
         const checked: CheckedTemplate[] = [];
         for (const template of this.source.templates) {
             const host = template.host;
-            const hostName = host?.name && !host.ambient ? host.name : undefined;
+            // Checks go in a class's body: one that runs, and is complete.
+            const within = host && !host.ambient && host.bodyEnd !== undefined ? host : undefined;
             const typeArgument = template.typeArgument && this._textOf(template.typeArgument);
-            if (hostName && (!typeArgument || typeArgument === hostName)) {
-                checked.push({ template, hostType: `InstanceType<typeof ${hostName}>`, access: 'property' });
+            if (within && (!typeArgument || typeArgument === within.name)) {
+                checked.push({ template, hostType: `InstanceType<typeof ${CLASS_REF}>`, access: 'property', within });
             } else if (typeArgument) {
-                checked.push({ template, hostType: typeArgument, access: 'element' });
+                checked.push({ template, hostType: typeArgument, access: 'element', within });
+            }
+        }
+        checked.sort((a, b) => a.template.literal.start - b.template.literal.start);
+
+        // A template inside another one's hole is left alone: that hole maps its text already.
+        const outermost: CheckedTemplate[] = [];
+        for (const x of checked) {
+            const last = outermost[outermost.length - 1];
+            if (!last || x.template.literal.start >= last.template.literal.end) {
+                outermost.push(x);
             }
         }
 
-        return checked.sort((a, b) => a.template.literal.start - b.template.literal.start);
+        return outermost;
     }
 
     protected _textOf(range: SourceRange) {
         return this.content.slice(range.start, range.end);
     }
 
-    /** `` `${hole}…${(function (this: Host) { <check> })}` `` in place of the template literal. */
-    protected _writeLiteral(out: MappedCodeBuilder, checked: CheckedTemplate) {
-        out.append('`');
-        // The template's own holes stay, so their code is still checked.
-        for (const hole of checked.template.holes) {
-            out.append('${').appendOriginal(this.content, hole.start, hole.end).append('}');
+    /** The literal as written: its holes map to themselves, its text is left to the check. */
+    protected _writeLiteral(out: MappedCodeBuilder, template: EtsTemplate) {
+        let cursor = template.literal.start;
+        for (const hole of template.holes) {
+            out.append(this.content.slice(cursor, hole.start));
+            out.appendOriginal(this.content, hole.start, hole.end);
+            cursor = hole.end;
         }
-        out.append(`\${(function (this: ${checked.hostType}) {\n`);
+        out.append(this.content.slice(cursor, template.literal.end));
+    }
+
+    /** `;(function (this: Host) { <check> });` */
+    protected _writeCheck(out: MappedCodeBuilder, checked: CheckedTemplate) {
+        out.append(`;(function (this: ${checked.hostType}) {\n`);
         const gen = new TemplateCodeGenerator(out, checked.access);
-        gen.writePrelude(() => out.append(checked.hostType));
+        gen.writePrelude(checked.hostType);
         gen.writeNodes(new TemplateDocument(checked.template.text).nodes, []);
         this.diagnostics.push(...gen.diagnostics);
-        out.append('})}`');
+        out.append('});\n');
     }
 }

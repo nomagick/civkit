@@ -1,32 +1,62 @@
 {
     "name": "civ-fe-templates",
     "displayName": "Civ-FE Templates",
-    "description": "Highlights Civ-FE templates: html`` (HTML), xhtml`` and svg`` (XML) tagged strings, and the JavaScript in {{ }} and template attributes. Opens .ets as TypeScript and .tpl as HTML.",
+    "description": "Highlights Civ-FE templates: html`` (HTML), xhtml`` and svg`` (XML) tagged strings, and the JavaScript in {{ }} and template attributes. Highlights .ets as TypeScript, opens .tpl as HTML, and has the TypeScript 7 extension serve .ets, .html and .tpl files through @civkit/fe-tsmapper.",
     "publisher": "civkit",
     "version": "0.0.0",
     "license": "Apache-2.0",
+    "icon": "icon.png",
     "engines": {
         "vscode": "^1.80.0"
     },
     "categories": [
         "Programming Languages"
     ],
+    "main": "./extension.js",
+    "activationEvents": [
+        "onLanguage:civ-ets",
+        "onLanguage:html"
+    ],
     "contributes": {
         "languages": [
             {
-                "id": "typescript",
-                "extensions": [".ets"]
+                "id": "civ-ets",
+                "aliases": [
+                    "TypeScript (.ets)",
+                    "ets"
+                ],
+                "extensions": [
+                    ".ets"
+                ],
+                "configuration": "./language-configuration.json",
+                "icon": {
+                    "light": "./icons/ets.svg",
+                    "dark": "./icons/ets.svg"
+                }
             },
             {
                 "id": "html",
-                "extensions": [".tpl"]
+                "extensions": [
+                    ".tpl"
+                ]
             }
         ],
         "grammars": [
             {
+                "language": "civ-ets",
+                "scopeName": "source.ets",
+                "path": "./syntaxes/ets.tmLanguage.json"
+            },
+            {
                 "scopeName": "inline.civ-fe.tagged-template",
                 "path": "./syntaxes/tagged-template.tmLanguage.json",
-                "injectTo": ["source.ts", "source.tsx", "source.js", "source.js.jsx"],
+                "injectTo": [
+                    "source.ts",
+                    "source.ets",
+                    "source.tsx",
+                    "source.js",
+                    "source.js.jsx"
+                ],
                 "embeddedLanguages": {
                     "meta.embedded.block.html": "html",
                     "meta.embedded.block.xml": "xml"
@@ -35,7 +65,16 @@
             {
                 "scopeName": "inline.civ-fe.template-expression",
                 "path": "./syntaxes/template-expression.tmLanguage.json",
-                "injectTo": ["text.html.basic", "text.html.derivative", "text.xml", "source.ts", "source.tsx", "source.js", "source.js.jsx"],
+                "injectTo": [
+                    "text.html.basic",
+                    "source.ets",
+                    "text.html.derivative",
+                    "text.xml",
+                    "source.ts",
+                    "source.tsx",
+                    "source.js",
+                    "source.js.jsx"
+                ],
                 "embeddedLanguages": {
                     "meta.embedded.expression.civ-fe": "javascript"
                 }

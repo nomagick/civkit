@@ -26,8 +26,6 @@ export interface ScopeReference {
     start: number;
     end: number;
     name: string;
-    /** `SCOPE_READ`, `SCOPE_WRITE` or `SCOPE_PROBE`. */
-    mode: number;
     /** The access must be parenthesized: it is the callee of `new`. */
     parens: boolean;
     /** Shorthand property (`{ x }`): the key must be kept when the value is rewritten. */
@@ -231,7 +229,7 @@ function walkAssignmentTarget(
                     start: target.start,
                     end: target.end,
                     replacement: formatScopeAccess(ctx, target.name, false, mode),
-                    ref: { name: target.name, mode, parens: false, shorthand: false },
+                    ref: { name: target.name, parens: false, shorthand: false },
                 });
             }
             break;
@@ -273,7 +271,7 @@ function walkAssignmentTarget(
                                     start: prop.value.start,
                                     end: prop.value.end,
                                     replacement: `${prop.value.name}: ${formatScopeAccess(ctx, prop.value.name, false, SCOPE_WRITE)}`,
-                                    ref: { name: prop.value.name, mode: SCOPE_WRITE, parens: false, shorthand: true },
+                                    ref: { name: prop.value.name, parens: false, shorthand: true },
                                 });
                             }
                         } else if (
@@ -285,7 +283,7 @@ function walkAssignmentTarget(
                                     start: prop.value.left.start,
                                     end: prop.value.left.end,
                                     replacement: `${prop.value.left.name}: ${formatScopeAccess(ctx, prop.value.left.name, false, SCOPE_WRITE)}`,
-                                    ref: { name: prop.value.left.name, mode: SCOPE_WRITE, parens: false, shorthand: true },
+                                    ref: { name: prop.value.left.name, parens: false, shorthand: true },
                                 });
                             }
                             walkNode(prop.value.right, scopes, edits, ctx);
@@ -326,7 +324,7 @@ function walkNode(
                     start: node.start,
                     end: node.end,
                     replacement: formatScopeAccess(ctx, node.name, inNewCallee),
-                    ref: { name: node.name, mode: SCOPE_READ, parens: inNewCallee, shorthand: false },
+                    ref: { name: node.name, parens: inNewCallee, shorthand: false },
                 });
             }
             return;
@@ -363,7 +361,7 @@ function walkNode(
                                 start: prop.value.start,
                                 end: prop.value.end,
                                 replacement: `${prop.value.name}: ${formatScopeAccess(ctx, prop.value.name)}`,
-                                ref: { name: prop.value.name, mode: SCOPE_READ, parens: false, shorthand: true },
+                                ref: { name: prop.value.name, parens: false, shorthand: true },
                             });
                         }
                     } else {
@@ -596,7 +594,7 @@ function walkNode(
                     start: node.argument.start,
                     end: node.argument.end,
                     replacement: formatScopeAccess(ctx, node.argument.name, false, SCOPE_PROBE),
-                    ref: { name: node.argument.name, mode: SCOPE_PROBE, parens: false, shorthand: false },
+                    ref: { name: node.argument.name, parens: false, shorthand: false },
                 });
                 return;
             }

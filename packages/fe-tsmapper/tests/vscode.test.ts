@@ -55,13 +55,50 @@ describe('VS Code setup', () => {
             '[Content_Types].xml',
             'extension.vsixmanifest',
             'extension/package.json',
+            'extension/extension.js',
+            'extension/icon.png',
+            'extension/icon.svg',
+            'extension/icons/ets.svg',
+            'extension/language-configuration.json',
+            'extension/syntaxes/ets.tmLanguage.json',
             'extension/syntaxes/tagged-template.tmLanguage.json',
             'extension/syntaxes/template-expression.tmLanguage.json',
         ]);
         const version = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).version;
         assert.equal(JSON.parse(entries.get('extension/package.json')!.toString('utf8')).version, version);
         assert.ok(entries.get('extension.vsixmanifest')!.toString('utf8').includes(`Id="civ-fe-templates" Version="${version}" Publisher="civkit"`));
+        // The extension's icon, and the .ets file icon.
+        assert.ok(entries.get('extension.vsixmanifest')!.toString('utf8').includes('<Icon>extension/icon.png</Icon>'));
+        assert.equal(entries.get('extension/icon.png')!.subarray(1, 4).toString('latin1'), 'PNG');
+        const manifest = JSON.parse(entries.get('extension/package.json')!.toString('utf8'));
+        const ets = manifest.contributes.languages.find((l: { id: string; }) => l.id === 'civ-ets');
+        assert.ok(entries.has(`extension/${ets.icon.dark.slice(2)}`) && entries.has(`extension/${ets.icon.light.slice(2)}`));
         assert.deepEqual(entries.get('extension/syntaxes/tagged-template.tmLanguage.json'), fs.readFileSync(path.join(extensionDir, 'syntaxes', 'tagged-template.tmLanguage.json')));
+    });
+
+    it('registers the mapped extensions with the TypeScript 7 extension', async () => {
+        const script = require(path.join(extensionDir, 'extension.js'));
+        const registered: unknown[] = [];
+        const disposable = { dispose() { } };
+        const fakeVscode = {
+            extensions: {
+                getExtension: (id: string) => id === 'TypeScriptTeam.native-preview' ? {
+                    activate: async () => ({ registerContentMappers: (...args: unknown[]) => (registered.push(args), disposable) }),
+                } : undefined,
+            },
+        };
+        const context = { subscriptions: [] as unknown[] };
+        await script.activate(context, fakeVscode);
+        // The same extensions as the mapper's manifest.
+        const mapper = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).typescript.contentMapper;
+        assert.deepEqual(registered, [['civkit.civ-fe-templates', [{ extensions: script.MAPPED_EXTENSIONS }]]]);
+        assert.deepEqual([...script.MAPPED_EXTENSIONS].sort(), [...mapper.extensions].sort());
+        assert.deepEqual(context.subscriptions, [disposable]);
+
+        // Without the TypeScript 7 extension: nothing to do.
+        const quiet = { subscriptions: [] as unknown[] };
+        await script.activate(quiet, { extensions: { getExtension: () => undefined } });
+        assert.deepEqual(quiet.subscriptions, []);
     });
 
     it('adds file associations to workspace settings, keeping what is there', () => {
@@ -69,18 +106,19 @@ describe('VS Code setup', () => {
         try {
             fs.mkdirSync(path.join(dir, '.vscode'));
             const file = path.join(dir, '.vscode', 'settings.json');
-            fs.writeFileSync(file, JSON.stringify({ 'editor.tabSize': 4, 'files.associations': { '*.foo': 'bar' } }));
+            // `.ets` as `typescript` makes the TypeScript 7 extension sync each edit twice: removed.
+            fs.writeFileSync(file, JSON.stringify({ 'editor.tabSize': 4, 'files.associations': { '*.foo': 'bar', '*.ets': 'typescript' } }));
             assert.equal(setup.writeWorkspaceSettings(dir).written, true);
             assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
                 'editor.tabSize': 4,
-                'files.associations': { '*.foo': 'bar', '*.ets': 'typescript', '*.tpl': 'html' },
+                'files.associations': { '*.foo': 'bar', '*.tpl': 'html' },
             });
 
             fs.writeFileSync(file, '{\n    // mine\n    "editor.tabSize": 2\n}\n');
             const result = setup.writeWorkspaceSettings(dir);
             assert.equal(result.written, false);
             assert.ok(fs.readFileSync(file, 'utf8').includes('// mine'));
-            assert.ok(result.snippet.includes('"*.ets": "typescript"'));
+            assert.ok(result.snippet.includes('"*.tpl": "html"'));
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
@@ -115,6 +153,7 @@ describe('template grammars', async () => {
             'source.js': path.join(vscodeExtensions!, 'javascript', 'syntaxes', 'JavaScript.tmLanguage.json'),
             'text.html.basic': path.join(vscodeExtensions!, 'html', 'syntaxes', 'html.tmLanguage.json'),
             'text.xml': path.join(vscodeExtensions!, 'xml', 'syntaxes', 'xml.tmLanguage.json'),
+            'source.ets': path.join(extensionDir, 'syntaxes', 'ets.tmLanguage.json'),
             'inline.civ-fe.tagged-template': path.join(extensionDir, 'syntaxes', 'tagged-template.tmLanguage.json'),
             'inline.civ-fe.template-expression': path.join(extensionDir, 'syntaxes', 'template-expression.tmLanguage.json'),
         };
@@ -126,7 +165,7 @@ describe('template grammars', async () => {
             }),
             loadGrammar: async (name: string) => files[name] ? vsctm.parseRawGrammar(fs.readFileSync(files[name], 'utf8'), files[name]) : null,
             getInjections: (name: string) => manifest.contributes.grammars
-                .filter((g: { injectTo: string[]; }) => g.injectTo.includes(name))
+                .filter((g: { injectTo?: string[]; }) => g.injectTo?.includes(name))
                 .map((g: { scopeName: string; }) => g.scopeName),
         });
         const grammar = await registry.loadGrammar(scope);
@@ -167,6 +206,19 @@ describe('template grammars', async () => {
         const tokens = await tokenize('source.ts', ['const a = `{{ plain }}`, b = html`<p>${value}</p>`;']);
         assert.doesNotMatch(scopeOf(tokens, '{{ plain }}'), /civ-fe/);
         assert.match(scopeOf(tokens, 'value'), /meta\.template\.expression\.ts/);
+    });
+
+    it('highlights .ets files as TypeScript, templates included', { skip }, async () => {
+        const tokens = await tokenize('source.ets', ['export class A { private n = 1; t = html`<p :title="n">{{ n }}</p>`; }']);
+        assert.match(scopeOf(tokens, 'class'), /^source\.ets .*storage\.type\.class\.ts/);
+        assert.match(scopeOf(tokens, 'p'), /meta\.embedded\.block\.html .*entity\.name\.tag\.html/);
+        assert.match(scopeOf(tokens, ':title'), /entity\.other\.attribute-name\.civ-fe/);
+    });
+
+    it('declares .ets as a language of its own, not typescript', () => {
+        const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, 'package.json'), 'utf8'));
+        const ets = manifest.contributes.languages.find((l: { extensions?: string[]; }) => l.extensions?.includes('.ets'));
+        assert.equal(ets.id, 'civ-ets');
     });
 
     it('highlights template expressions in .html files', { skip }, async () => {

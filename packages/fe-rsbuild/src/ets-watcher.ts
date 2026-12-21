@@ -32,10 +32,6 @@ export class EtsWatcher {
         this._project = config.project;
     }
 
-    get project(): EtsProject {
-        return this._project;
-    }
-
     start(): void {
         const dir = path.dirname(this._project.configFile);
         this._watcher = fs.watch(dir, { recursive: true }, (_event, name) => {

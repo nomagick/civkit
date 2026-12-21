@@ -72,6 +72,8 @@ export interface VsixManifest {
     displayName: string;
     description: string;
     engine: string;
+    /** The extension's icon: a PNG, its path inside the extension. */
+    icon?: string;
 }
 
 function escapeXml(text: string): string {
@@ -89,6 +91,9 @@ export function vsix(manifest: VsixManifest, files: readonly ZipEntry[]): Buffer
         '<Default Extension=".json" ContentType="application/json"/>',
         '<Default Extension=".vsixmanifest" ContentType="text/xml"/>',
         '<Default Extension=".md" ContentType="text/markdown"/>',
+        '<Default Extension=".js" ContentType="application/javascript"/>',
+        '<Default Extension=".png" ContentType="image/png"/>',
+        '<Default Extension=".svg" ContentType="image/svg+xml"/>',
         '</Types>',
     ].join('');
     const vsixManifest = [
@@ -102,11 +107,13 @@ export function vsix(manifest: VsixManifest, files: readonly ZipEntry[]): Buffer
         '<Properties>',
         `<Property Id="Microsoft.VisualStudio.Code.Engine" Value="${escapeXml(manifest.engine)}"/>`,
         '</Properties>',
+        ...manifest.icon ? [`<Icon>extension/${escapeXml(manifest.icon)}</Icon>`] : [],
         '</Metadata>',
         '<Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>',
         '<Dependencies/>',
         '<Assets>',
         '<Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>',
+        ...manifest.icon ? [`<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${escapeXml(manifest.icon)}" Addressable="true"/>`] : [],
         '</Assets>',
         '</PackageManifest>',
     ].join('');

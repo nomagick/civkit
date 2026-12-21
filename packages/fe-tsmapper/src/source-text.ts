@@ -112,8 +112,8 @@ export class SourceText {
         return new SourceText(text, pieces);
     }
 
-    /** This text with every character standing, as one unit, for the whole original range. */
-    asAtom(text: string = this.text): SourceText {
+    /** `text` standing, as one unit, for the whole original range of this text. */
+    asAtom(text: string): SourceText {
         if (!text) {
             return new SourceText('', []);
         }

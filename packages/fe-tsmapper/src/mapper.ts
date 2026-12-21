@@ -1,4 +1,5 @@
-import { extname } from 'node:path';
+import { appendFileSync } from 'node:fs';
+import { extname, isAbsolute } from 'node:path';
 import { TypeScriptParser } from './ets-source.ts';
 import type {
     CloseProjectParams,
@@ -21,10 +22,16 @@ export const DEFAULT_TAGS = ['html', 'xhtml', 'svg'];
 export interface CivMapperOptions {
     /** Tag names whose templates are checked in `.ets` files. Default `["html", "xhtml", "svg"]`. */
     tags?: string[];
+    /**
+     * An absolute file path: appends each `transform` request and its result to it, one JSON
+     * object per line. For diagnosing what TypeScript asks of the mapper.
+     */
+    trace?: string;
 }
 
 interface ProjectState {
     tags: ReadonlySet<string>;
+    trace?: string;
 }
 
 const OPTION_DIAGNOSTIC_INVALID = 9101;
@@ -55,7 +62,15 @@ export class CivTemplateMapper {
                 optionDiagnostics.push({ path: ['tags'], messageText: '"tags" must be an array of tag names.', code: OPTION_DIAGNOSTIC_INVALID });
             }
         }
-        this._projects.set(params.projectHandle, { tags: new Set(tags) });
+        let trace: string | undefined;
+        if (options?.trace !== undefined) {
+            if (typeof options.trace === 'string' && isAbsolute(options.trace)) {
+                trace = options.trace;
+            } else {
+                optionDiagnostics.push({ path: ['trace'], messageText: '"trace" must be an absolute file path.', code: OPTION_DIAGNOSTIC_INVALID });
+            }
+        }
+        this._projects.set(params.projectHandle, { tags: new Set(tags), trace });
 
         return optionDiagnostics.length ? { optionDiagnostics } : {};
     }
@@ -67,12 +82,17 @@ export class CivTemplateMapper {
     }
 
     transform(params: TransformParams): TransformResult {
-        const project = this._projects.get(params.projectHandle) ?? { tags: new Set(DEFAULT_TAGS) };
+        const project: ProjectState = this._projects.get(params.projectHandle) ?? { tags: new Set(DEFAULT_TAGS) };
         const result = extname(params.fileName) === '.ets'
             ? new EtsTemplateFile(params.fileName, params.content, { tags: project.tags, parser: this._parser }).transform()
             : new HtmlTemplateFile(params.fileName, params.content).transform();
 
-        return this._encoding === 'utf-8' ? toUtf8(result, params.content) : result;
+        const encoded = this._encoding === 'utf-8' ? toUtf8(result, params.content) : result;
+        if (project.trace) {
+            appendFileSync(project.trace, JSON.stringify({ time: new Date().toISOString(), encoding: this._encoding, params, result: encoded }) + '\n');
+        }
+
+        return encoded;
     }
 
     close() {
@@ -87,32 +107,30 @@ class Utf8Offsets {
     constructor(protected readonly text: string) { }
 
     at(offset: number): number {
-        if (!this._table) {
-            const table = new Uint32Array(this.text.length + 1);
-            let bytes = 0;
-            for (let i = 0; i < this.text.length; i++) {
-                table[i] = bytes;
-                const code = this.text.charCodeAt(i);
-                if (code < 0x80) {
-                    bytes += 1;
-                } else if (code < 0x800) {
-                    bytes += 2;
-                } else if (code >= 0xd800 && code <= 0xdbff) {
-                    // A surrogate pair is 4 bytes; count them on the high half.
-                    bytes += 4;
-                    table[++i] = bytes;
-                    continue;
-                } else if (code >= 0xdc00 && code <= 0xdfff) {
-                    bytes += 0;
-                } else {
-                    bytes += 3;
-                }
-            }
-            table[this.text.length] = bytes;
-            this._table = table;
-        }
+        this._table ??= this._buildTable();
 
         return this._table[Math.max(0, Math.min(offset, this.text.length))];
+    }
+
+    protected _buildTable(): Uint32Array {
+        const table = new Uint32Array(this.text.length + 1);
+        let bytes = 0;
+        for (let i = 0; i < this.text.length; i++) {
+            table[i] = bytes;
+            const code = this.text.charCodeAt(i);
+            const next = this.text.charCodeAt(i + 1);
+            if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+                // A surrogate pair: one 4-byte character. Its second half sits after all 4 bytes.
+                bytes += 4;
+                table[++i] = bytes;
+            } else {
+                // A lone surrogate is encoded as U+FFFD, 3 bytes like the rest of the BMP above U+07FF.
+                bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+            }
+        }
+        table[this.text.length] = bytes;
+
+        return table;
     }
 }
 

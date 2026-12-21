@@ -1,3 +1,1 @@
-export * from './plugin.ts';
-export * from './tsc.ts';
-export * from './ets-watcher.ts';
+export { PLUGIN_NAME, pluginCivTsc, type PluginCivTscOptions } from './plugin.ts';

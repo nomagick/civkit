@@ -8,10 +8,18 @@ import { vsix, type ZipEntry } from './vsix.ts';
 const EXTENSION_DIR = fileURLToPath(new URL('../vscode-extension/', import.meta.url));
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url));
 
-/** What the workspace settings map: `.ets` opens as TypeScript, `.tpl` as HTML. */
+/** What the workspace settings map: `.tpl` opens as HTML. */
 export const FILE_ASSOCIATIONS: Readonly<Record<string, string>> = {
-    '*.ets': 'typescript',
     '*.tpl': 'html',
+};
+
+/**
+ * Associations removed from workspace settings. With `.ets` opened as `typescript`, the
+ * TypeScript 7 extension syncs it twice (as TypeScript, and as a content-mapped file): each edit
+ * reaches the language server twice, and its copy of the file goes wrong.
+ */
+export const HARMFUL_ASSOCIATIONS: Readonly<Record<string, string>> = {
+    '*.ets': 'typescript',
 };
 
 export interface SettingsResult {
@@ -23,10 +31,11 @@ export interface SettingsResult {
 
 /**
  * Sets VS Code up for Civ-FE templates:
- * - a grammar extension highlighting `html` (as HTML) and `xhtml` / `svg` (as XML) tagged
- *   strings, and the JavaScript in `{{ }}` and template attributes; it also opens `.ets` as
- *   TypeScript and `.tpl` as HTML;
- * - workspace settings with the same file associations, for teammates without the extension.
+ * - an extension highlighting `html` (as HTML) and `xhtml` / `svg` (as XML) tagged strings, and
+ *   the JavaScript in `{{ }}` and template attributes; it also highlights `.ets` as TypeScript (as
+ *   a language of its own, `civ-ets`), opens `.tpl` as HTML, and registers the mapped extensions
+ *   with the TypeScript 7 extension, so its language server serves those files;
+ * - workspace settings opening `.tpl` as HTML, for teammates without the extension.
  */
 export class VscodeSetup {
     /** The extension's manifest, versioned as this package. */
@@ -41,9 +50,13 @@ export class VscodeSetup {
     packVsix(): Buffer {
         const manifest = this._extensionManifest();
         const files: ZipEntry[] = [{ name: 'package.json', data: Buffer.from(JSON.stringify(manifest, null, 4), 'utf8') }];
-        const syntaxes = path.join(EXTENSION_DIR, 'syntaxes');
-        for (const name of fs.readdirSync(syntaxes).sort()) {
-            files.push({ name: `syntaxes/${name}`, data: fs.readFileSync(path.join(syntaxes, name)) });
+        const entries = fs.readdirSync(EXTENSION_DIR, { recursive: true, withFileTypes: true })
+            .filter((x) => x.isFile())
+            .map((x) => path.relative(EXTENSION_DIR, path.join(x.parentPath, x.name)).split(path.sep).join('/'))
+            .filter((name) => name !== 'package.json')
+            .sort();
+        for (const name of entries) {
+            files.push({ name, data: fs.readFileSync(path.join(EXTENSION_DIR, name)) });
         }
 
         return vsix({
@@ -53,6 +66,7 @@ export class VscodeSetup {
             displayName: manifest.displayName,
             description: manifest.description,
             engine: manifest.engines.vscode,
+            icon: manifest.icon,
         }, files);
     }
 
@@ -89,7 +103,10 @@ export class VscodeSetup {
         return { status: run.status, output: `${run.stdout}${run.stderr}` };
     }
 
-    /** Adds the file associations to a workspace's `.vscode/settings.json`, keeping what is there. */
+    /**
+     * Adds the file associations to a workspace's `.vscode/settings.json`, keeping what is there,
+     * and removes the {@link HARMFUL_ASSOCIATIONS}.
+     */
     writeWorkspaceSettings(workspace: string): SettingsResult {
         const file = path.join(path.resolve(workspace), '.vscode', 'settings.json');
         const snippet = JSON.stringify({ 'files.associations': FILE_ASSOCIATIONS }, null, 4);
@@ -102,7 +119,13 @@ export class VscodeSetup {
                 return { file, written: false, snippet };
             }
         }
-        settings['files.associations'] = { ...settings['files.associations'], ...FILE_ASSOCIATIONS };
+        const associations = { ...settings['files.associations'], ...FILE_ASSOCIATIONS };
+        for (const [pattern, language] of Object.entries(HARMFUL_ASSOCIATIONS)) {
+            if (associations[pattern] === language) {
+                delete associations[pattern];
+            }
+        }
+        settings['files.associations'] = associations;
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify(settings, null, 4) + '\n');
 

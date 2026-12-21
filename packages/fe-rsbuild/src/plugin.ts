@@ -70,7 +70,7 @@ interface EtsSupport {
 }
 
 /** One Rsbuild run's compiles and watchers. */
-export class TscSession {
+class TscSession {
     /** Whether the last full compile reported no errors. */
     succeeded = false;
     protected _tsc?: TscCommand;

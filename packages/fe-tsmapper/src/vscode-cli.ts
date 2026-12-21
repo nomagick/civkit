@@ -10,13 +10,14 @@ const USAGE = `Usage: civ-fe-vscode <command> [options]
 Commands:
   install             Install the Civ-FE Templates extension: highlights html\`\` (HTML),
                       xhtml\`\` and svg\`\` (XML) tagged strings and the JavaScript in {{ }} and
-                      template attributes; opens .ets as TypeScript and .tpl as HTML.
+                      template attributes; highlights .ets as TypeScript, opens .tpl as HTML, and
+                      has the TypeScript 7 extension serve .ets, .html and .tpl files.
                         --code <cli>       VS Code's command line (default: code)
                         --extensions-dir <dir>  passed on to it
   vsix [file]         Write the extension as a VSIX (default: ./civkit.civ-fe-templates.vsix),
                       to install by hand: Extensions view > ... > Install from VSIX.
-  settings [dir]      Add "files.associations" for .ets and .tpl to <dir>/.vscode/settings.json
-                      (default dir: .), for a workspace whose members lack the extension.`;
+  settings [dir]      Associate .tpl with HTML in <dir>/.vscode/settings.json (default dir: .),
+                      and remove an association of .ets with typescript, which breaks editing.`;
 
 const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -57,7 +58,7 @@ switch (values.help ? 'help' : command) {
         if (result.written) {
             console.log(`Updated ${result.file}`);
         } else {
-            process.stderr.write(`${result.file} has comments, which rewriting would drop. Add this to it:\n${result.snippet}\n`);
+            process.stderr.write(`${result.file} has comments, which rewriting would drop. Add this to it, and remove any "*.ets": "typescript" association:\n${result.snippet}\n`);
             process.exitCode = 1;
         }
         break;
