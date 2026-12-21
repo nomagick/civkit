@@ -26,11 +26,11 @@ describe('civ-fe-aot CLI & multi-file central cache linking', () => {
             fs.mkdirSync(path.join(tmpDir, 'area-a'), { recursive: true });
             fs.mkdirSync(path.join(tmpDir, 'area-b'), { recursive: true });
 
-            // File 1 (area-a): exported component with *model, *for, @click, interpolation, scss
+            // File 1 (area-a): exported component with *model, *for, @click, interpolation, nested css
             fs.writeFileSync(
                 path.join(tmpDir, 'area-a/counter.js'),
                 `
-import { CivComponent, Template, html, scss } from ${JSON.stringify(civEntryUrl)};
+import { CivComponent, Template, html, css } from ${JSON.stringify(civEntryUrl)};
 
 export class AreaACounter extends CivComponent {
     title = 'Initial';
@@ -47,7 +47,7 @@ Template(
             <ul><li *for="item of items">{{ item }}</li></ul>
         </div>
     \`,
-    scss\`:host { h2 { color: navy; } }\`
+    css\`:host { h2 { color: navy; } }\`
 )(AreaACounter);
 `,
             );

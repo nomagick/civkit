@@ -9,7 +9,7 @@ const USAGE = `Usage: civ-fe-vscode <command> [options]
 
 Commands:
   install             Install the Civ-FE Templates extension: highlights html\`\` (HTML),
-                      xhtml\`\` and svg\`\` (XML) tagged strings and the JavaScript in {{ }} and
+                      xhtml\`\` and svg\`\` (XML), css\`\` (CSS) and the JavaScript in {{ }} and
                       template attributes; highlights .ets as TypeScript, opens .tpl as HTML, and
                       has the TypeScript 7 extension serve .ets, .html and .tpl files.
                         --code <cli>       VS Code's command line (default: code)

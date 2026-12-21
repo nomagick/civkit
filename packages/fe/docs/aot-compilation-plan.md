@@ -20,7 +20,6 @@ src/
   civ-component.ts          # CivComponent.registerExpressions + central cache lookup + instanceof GeneratorFunction
   lib/
     dom-template.ts         # Adds lightweight onComponentIdentified hook (0 overhead when unused)
-    scss.ts                 # Existing scss tag (evaluated naturally when components load)
   utils/
     scope.ts                # Zero-allocation runtime resolveScope(component, ns, prop) helper
   compiler/
@@ -94,5 +93,5 @@ Tests run via **Node.js native test runner** (`node:test` + `node:assert/strict`
 
 1. `tests/utils/scope.test.ts` — `resolveScope` unit tests.
 2. `tests/compiler/expr.test.ts` — Expression compiler tests executing every compiled function in strict mode via `vm.runInThisContext` against mock component + `ns` objects.
-3. `tests/compiler/aot-integration.test.ts` — Live component loading (static `@Template` + `scss`, async component factories, cyclic `@ResolveComponents` child graphs, SVG snippets, XHTML), picked CSS styles, central module emission, JIT-vs-AOT parity, and strict CSP enforcement.
+3. `tests/compiler/aot-integration.test.ts` — Live component loading (static `@Template` + nested `css`, async component factories, cyclic `@ResolveComponents` child graphs, SVG snippets, XHTML), picked CSS styles, central module emission, JIT-vs-AOT parity, and strict CSP enforcement.
 4. `tests/compiler/cli.test.ts` — Real standalone CLI subprocess runs (`node build/compiler/cli.js`) across multiple globs (exported, non-exported side-effect, and top-level-`await` components), emitting multiple registry files, linking both into `CivComponent`'s central cache, and verifying 100% cache hit under strict CSP.

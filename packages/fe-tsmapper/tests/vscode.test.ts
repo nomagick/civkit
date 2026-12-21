@@ -63,6 +63,7 @@ describe('VS Code setup', () => {
             'extension/syntaxes/ets.tmLanguage.json',
             'extension/syntaxes/tagged-template.tmLanguage.json',
             'extension/syntaxes/template-expression.tmLanguage.json',
+            'extension/syntaxes/template-holes.tmLanguage.json',
         ]);
         const version = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).version;
         assert.equal(JSON.parse(entries.get('extension/package.json')!.toString('utf8')).version, version);
@@ -153,8 +154,10 @@ describe('template grammars', async () => {
             'source.js': path.join(vscodeExtensions!, 'javascript', 'syntaxes', 'JavaScript.tmLanguage.json'),
             'text.html.basic': path.join(vscodeExtensions!, 'html', 'syntaxes', 'html.tmLanguage.json'),
             'text.xml': path.join(vscodeExtensions!, 'xml', 'syntaxes', 'xml.tmLanguage.json'),
+            'source.css': path.join(vscodeExtensions!, 'css', 'syntaxes', 'css.tmLanguage.json'),
             'source.ets': path.join(extensionDir, 'syntaxes', 'ets.tmLanguage.json'),
             'inline.civ-fe.tagged-template': path.join(extensionDir, 'syntaxes', 'tagged-template.tmLanguage.json'),
+            'inline.civ-fe.template-holes': path.join(extensionDir, 'syntaxes', 'template-holes.tmLanguage.json'),
             'inline.civ-fe.template-expression': path.join(extensionDir, 'syntaxes', 'template-expression.tmLanguage.json'),
         };
         const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, 'package.json'), 'utf8'));
@@ -202,10 +205,18 @@ describe('template grammars', async () => {
         assert.match(scopeOf(tokens, 'c'), /string\.quoted\.double\.xml/);
     });
 
+    it('highlights css`` as CSS, native nesting included', { skip }, async () => {
+        const tokens = await tokenize('source.ts', ['const s = css`:host { color: red; & .title { font-weight: ${w}; } }`;']);
+        assert.match(scopeOf(tokens, 'color'), /meta\.embedded\.block\.css .*support\.type\.property-name\.css/);
+        assert.match(scopeOf(tokens, 'title'), /meta\.embedded\.block\.css .*entity\.other\.attribute-name\.class\.css/);
+        assert.match(scopeOf(tokens, 'w'), /meta\.template\.expression\.ts/);
+    });
+
     it('leaves other template strings alone, and keeps ${} holes TypeScript', { skip }, async () => {
-        const tokens = await tokenize('source.ts', ['const a = `{{ plain }}`, b = html`<p>${value}</p>`;']);
+        const tokens = await tokenize('source.ts', ['const a = `{{ plain }}`, b = html`<p title="${tip}">${value}</p>`;']);
         assert.doesNotMatch(scopeOf(tokens, '{{ plain }}'), /civ-fe/);
         assert.match(scopeOf(tokens, 'value'), /meta\.template\.expression\.ts/);
+        assert.match(scopeOf(tokens, 'tip'), /meta\.template\.expression\.ts/);
     });
 
     it('highlights .ets files as TypeScript, templates included', { skip }, async () => {

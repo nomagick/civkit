@@ -1,4 +1,4 @@
-import { CivComponent, Reactive, Template, scss, html, maxConcurrency } from '@civkit/fe';
+import { CivComponent, Reactive, Template, css, html, maxConcurrency } from '@civkit/fe';
 
 const API_URL = `https://api.github.com/repos/nomagick/civ-fe/commits?per_page=3&sha=`;
 
@@ -25,7 +25,7 @@ const API_URL = `https://api.github.com/repos/nomagick/civ-fe/commits?per_page=3
       </li>
     </ul>
 </div>
-`, scss`
+`, css`
 :host {
     a {
         text-decoration: none;

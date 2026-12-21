@@ -69,7 +69,7 @@ export default class Forms extends CivComponent {
     fields = {
         email: '',
         password: '',
-    }
+    };
 
     @Reactive
     errors = {} as Record<string, string>;
@@ -129,7 +129,7 @@ export default class Forms extends CivComponent {
             }
 
             cb?.();
-        }
+        };
     }
     setupInputValidation(el: HTMLInputElement, ...validators: ((value: string) => boolean | Promise<boolean>)[]) {
         this.props[el.name] = {
@@ -142,10 +142,10 @@ export default class Forms extends CivComponent {
             }
             delete this.errors[el.name];
             el.classList.remove('error-input');
-        }
+        };
         el.onblur = () => {
             this.validate(el.name);
-        }
+        };
     }
 
     matchesPassword(value: string) {

@@ -10,7 +10,7 @@ import {
     html,
     svg,
     xhtml,
-    scss,
+    css,
 } from '@civkit/fe';
 import { ExpressionCollector, compileComponent } from '@civkit/fe-aot';
 import { GeneratorFunction } from '@civkit/fe/lang';
@@ -36,8 +36,8 @@ async function flushRender(): Promise<void> {
 }
 
 describe('AOT Live Component Inspection, Central Expressions Module & Strict CSP Runtime', () => {
-    it('picks templates and CSS directly from loaded components (including scss & async-built components) and runs under strict CSP', async () => {
-        // 1. Standard component with scss`...` evaluated natively when loaded
+    it('picks templates and CSS directly from loaded components (including nested css & async-built components) and runs under strict CSP', async () => {
+        // 1. Standard component with css`...` (native nesting), evaluated when loaded
         @Template(html`
             <div>
                 <h1 :class="{ active: isActive }" :style="{ color }">{{ title }} ({{ count }})</h1>
@@ -52,10 +52,9 @@ describe('AOT Live Component Inspection, Central Expressions Module & Strict CSP
                 </ul>
                 <span $ref="captureRef($element)">ref-target</span>
             </div>
-        `, scss`
-            $bold: bold;
+        `, css`
             :host {
-                .active { font-weight: $bold; }
+                .active { font-weight: bold; }
             }
         `)
         class CounterWidget extends CivComponent {
@@ -109,7 +108,7 @@ describe('AOT Live Component Inspection, Central Expressions Module & Strict CSP
         });
 
         // Verify live evaluated CSS was picked straight off the loaded classes
-        assert.ok(collector.styles.get(CounterWidget)?.text.includes(':host .active{font-weight:bold}'));
+        assert.ok(collector.styles.get(CounterWidget)?.text.includes('.active { font-weight: bold; }'));
         assert.strictEqual(collector.styles.get(DynamicBadge)?.text, ':host { color: #123456; }');
 
         // Verify deduplication in central emitted module (`"title"` entry key appears once, upgraded to 2-arg *model)
@@ -169,7 +168,7 @@ describe('AOT Live Component Inspection, Central Expressions Module & Strict CSP
             assert.strictEqual(literalMix.getAttribute('data'), 'true');
 
             const sheetMeta = (widget as any)[REACTIVE_TEMPLATE_SHEET];
-            assert.ok(sheetMeta.text.includes(':host .active{font-weight:bold}'));
+            assert.ok(sheetMeta.text.includes('.active { font-weight: bold; }'));
 
             (widget.element.querySelector('#inc') as HTMLButtonElement).click();
             await flushRender();

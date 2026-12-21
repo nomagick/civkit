@@ -1,4 +1,4 @@
-import { CivComponent, Reactive, Template, html, scss, ResolveComponents } from '@civkit/fe';
+import { CivComponent, Reactive, Template, html, css, ResolveComponents } from '@civkit/fe';
 
 type TreeModel = {
     name: string;
@@ -70,7 +70,7 @@ export class TreeItem extends CivComponent {
 <ul>
     <TreeItem class="item" .model="treeData"></TreeItem>
 </ul>`,
-scss`
+css`
 .item {
     cursor: pointer;
     line-height: 1.5;

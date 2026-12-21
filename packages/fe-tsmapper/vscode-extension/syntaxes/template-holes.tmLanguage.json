@@ -1,0 +1,8 @@
+{
+    "$comment": "`${…}` holes stay TypeScript anywhere in an embedded HTML, XML or CSS template, also where the embedded grammar would otherwise read them as its own text (an attribute or property value).",
+    "scopeName": "inline.civ-fe.template-holes",
+    "injectionSelector": "L:meta.embedded.block.html -meta.template.expression, L:meta.embedded.block.xml -meta.template.expression, L:meta.embedded.block.css -meta.template.expression",
+    "patterns": [
+        { "include": "source.ts#template-substitution-element" }
+    ]
+}

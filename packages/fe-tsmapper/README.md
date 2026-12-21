@@ -79,7 +79,7 @@ npx civ-fe-vscode settings    # .tpl as HTML in ./.vscode/settings.json, for the
 ```
 
 The extension is shipped in this package: grammars, plus a few lines that register the mapped extensions with the TypeScript 7 extension. It provides:
-- highlighting of `html` tagged strings as HTML, and of `xhtml` / `svg` as XML (`${}` holes stay TypeScript);
+- highlighting of `html` tagged strings as HTML, of `xhtml` / `svg` as XML, and of `css` as CSS (`${}` holes stay TypeScript);
 - JavaScript highlighting in `{{ }}` and in template attributes (`:attr`, `.prop`, `@event`, `@@event`, `*if`, `$ref`, `civ:…`, `bind:…`, and the rest), in tagged strings and in `.html` / `.tpl` files;
 - `.ets` highlighted as TypeScript, as a language of its own (`civ-ets`) with a file icon, and `.tpl` opened as HTML;
 - the mapped extensions (`.ets`, `.html`, `.tpl`) registered with the TypeScript 7 extension, which then has its language server serve these files (hover, errors, …) from the moment one opens, even with no `.ts` file of the project open.

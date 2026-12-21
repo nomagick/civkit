@@ -1,7 +1,7 @@
 {
     "name": "civ-fe-templates",
     "displayName": "Civ-FE Templates",
-    "description": "Highlights Civ-FE templates: html`` (HTML), xhtml`` and svg`` (XML) tagged strings, and the JavaScript in {{ }} and template attributes. Highlights .ets as TypeScript, opens .tpl as HTML, and has the TypeScript 7 extension serve .ets, .html and .tpl files through @civkit/fe-tsmapper.",
+    "description": "Highlights Civ-FE templates: html`` (HTML), xhtml`` and svg`` (XML), and css`` (CSS) tagged strings, and the JavaScript in {{ }} and template attributes. Highlights .ets as TypeScript, opens .tpl as HTML, and has the TypeScript 7 extension serve .ets, .html and .tpl files through @civkit/fe-tsmapper.",
     "publisher": "civkit",
     "version": "0.0.0",
     "license": "Apache-2.0",
@@ -59,8 +59,20 @@
                 ],
                 "embeddedLanguages": {
                     "meta.embedded.block.html": "html",
-                    "meta.embedded.block.xml": "xml"
+                    "meta.embedded.block.xml": "xml",
+                    "meta.embedded.block.css": "css"
                 }
+            },
+            {
+                "scopeName": "inline.civ-fe.template-holes",
+                "path": "./syntaxes/template-holes.tmLanguage.json",
+                "injectTo": [
+                    "source.ts",
+                    "source.ets",
+                    "source.tsx",
+                    "source.js",
+                    "source.js.jsx"
+                ]
             },
             {
                 "scopeName": "inline.civ-fe.template-expression",

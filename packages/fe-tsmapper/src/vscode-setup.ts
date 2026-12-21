@@ -31,7 +31,7 @@ export interface SettingsResult {
 
 /**
  * Sets VS Code up for Civ-FE templates:
- * - an extension highlighting `html` (as HTML) and `xhtml` / `svg` (as XML) tagged strings, and
+ * - an extension highlighting `html` (as HTML), `xhtml` / `svg` (as XML) and `css` tagged strings, and
  *   the JavaScript in `{{ }}` and template attributes; it also highlights `.ets` as TypeScript (as
  *   a language of its own, `civ-ets`), opens `.tpl` as HTML, and registers the mapped extensions
  *   with the TypeScript 7 extension, so its language server serves those files;

@@ -1,4 +1,4 @@
-import { CivComponent, html, Reactive, Template, scss, ResolveComponents } from '@civkit/fe';
+import { CivComponent, html, Reactive, Template, css, ResolveComponents } from '@civkit/fe';
 
 
 
@@ -23,7 +23,7 @@ import { CivComponent, html, Reactive, Template, scss, ResolveComponents } from 
     </div>
   </div>
 </div>`,
-    scss`
+    css`
 :host {
     &.modal-mask {
         position: fixed;

@@ -1,4 +1,4 @@
-import { CivComponent, Reactive, Template, scss, html, unwrap, ResolveComponents } from '@civkit/fe';
+import { CivComponent, Reactive, Template, css, html, unwrap, ResolveComponents } from '@civkit/fe';
 
 
 @Template(html`
@@ -22,7 +22,7 @@ import { CivComponent, Reactive, Template, scss, html, unwrap, ResolveComponents
     </tr>
   </tbody>
 </table>
-`, scss`
+`, css`
 :host {
     &.table {
         border: 2px solid #42b983;

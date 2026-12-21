@@ -7,7 +7,6 @@ export * from "./lib/event-emitter.ts";
 export * from "./lib/reactive-kit.ts";
 export * from "./lib/reactive.ts";
 export * from "./lib/reactive-storage.ts";
-export * from "./lib/scss.ts";
 export * from "./lib/trie.ts";
 export * from "./lib/tick.ts";
 export * from "./lib/once.ts";

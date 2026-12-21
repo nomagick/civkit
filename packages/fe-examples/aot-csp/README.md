@@ -4,7 +4,7 @@ This example demonstrates how to run `@civkit/fe` applications under a **strict 
 
 ## How Civ-FE AOT Works
 
-Unlike frameworks that statically scrape source files with fragile AST/regex heuristics, `@civkit/fe` treats templates and styles as live runtime values — they can be built dynamically or asynchronously (`top-level await`, helper functions, `scss\`...\``, etc.).
+Unlike frameworks that statically scrape source files with fragile AST/regex heuristics, `@civkit/fe` treats templates and styles as live runtime values — they can be built dynamically or asynchronously (`top-level await`, helper functions, `${}` holes, etc.).
 
 Expression AOT exists purely to unblock strict CSP:
 

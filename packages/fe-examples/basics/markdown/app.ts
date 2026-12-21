@@ -1,4 +1,4 @@
-import { CivComponent, Reactive, Template, scss, html, debounce } from '@civkit/fe';
+import { CivComponent, Reactive, Template, css, html, debounce } from '@civkit/fe';
 import { marked } from 'marked'
 
 @Template(html`
@@ -6,7 +6,7 @@ import { marked } from 'marked'
     <textarea class="input" .value="input" @input="update"></textarea>
     <div class="output" v-html="output"></div>
 </div>
-`, scss`
+`, css`
 body {
   margin: 0;
 }

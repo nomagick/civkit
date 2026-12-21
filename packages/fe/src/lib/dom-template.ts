@@ -120,28 +120,46 @@ export function XHTML(text: string) {
     };
 }
 
+/**
+ * Rewrites a parsed sheet's selectors in place, between shadow-root (`:host`) and `@scope`
+ * (`:scope`) forms. Nested rules and rules in `@media`, `@supports`, ... are included.
+ */
 export function mangleSelectorText(cssRules: CSSRuleList, direction: 'toScoped' | 'toShadow' = 'toScoped'): void {
     for (let i = 0; i < cssRules.length; i++) {
-        const rule = cssRules[i];
-        if (rule instanceof CSSGroupingRule) {
-            mangleSelectorText(rule.cssRules, direction);
-            continue;
+        // Checked by shape: not every DOM has `CSSGroupingRule`.
+        const rule = cssRules[i] as CSSRule & { selectorText?: unknown; cssRules?: CSSRuleList; };
+        if (typeof rule.selectorText === 'string') {
+            rule.selectorText = direction === 'toScoped' ? toScopedSelector(rule.selectorText) : toShadowSelector(rule.selectorText);
         }
-        if (rule instanceof CSSKeyframesRule) {
+        if (rule.cssRules) {
             mangleSelectorText(rule.cssRules, direction);
-            continue;
-        }
-        if (rule instanceof CSSStyleRule) {
-            if (direction === 'toScoped') {
-                rule.selectorText = rule.selectorText
-                    .replace(/:host\(/g, `:scope:is(`)
-                    .replace(/:host/g, `:scope`);
-            } else if (direction === 'toShadow') {
-                rule.selectorText = rule.selectorText
-                    .replace(/:scope/g, `:host`);
-            }
         }
     }
+}
+
+/**
+ * `:host` -> `:scope`, `:host(X)` -> `:scope:is(X)`. `:host-context()` is left as is.
+ *
+ * Expects `selectorText` as the browser serializes it, where `:host` can only be followed by `(`,
+ * `-context` or the rest of the selector. A `:host` inside an attribute value would be rewritten too.
+ */
+export function toScopedSelector(selectorText: string): string {
+    const [before, ...afterEachHost] = selectorText.split(':host');
+
+    const rewritten = afterEachHost.map((after) => {
+        if (after.startsWith('-context')) {
+            return `:host${after}`;
+        }
+
+        return after.startsWith('(') ? `:scope:is${after}` : `:scope${after}`;
+    });
+
+    return `${before}${rewritten.join('')}`;
+}
+
+/** `:scope` -> `:host`. */
+export function toShadowSelector(selectorText: string): string {
+    return selectorText.replaceAll(':scope', ':host');
 }
 
 export function CSS(text: string, isGlobal: boolean = false) {

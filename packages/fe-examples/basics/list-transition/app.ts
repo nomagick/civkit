@@ -1,4 +1,4 @@
-import { CivComponent, html, Reactive, Template, scss } from '@civkit/fe';
+import { CivComponent, html, Reactive, Template, css } from '@civkit/fe';
 
 import { shuffle } from 'lodash-es';
 
@@ -16,7 +16,7 @@ import { shuffle } from 'lodash-es';
     </li>
   </ul>
 </div>`,
-    scss`
+    css`
 :host {
     .container {
         position: relative;

@@ -20,7 +20,6 @@
     },
     "exports": {
         ".": "./build/index.js",
-        "./scss": "./build/lib/scss.js",
         "./scope": "./build/utils/scope.js",
         "./jit": "./build/utils/jit.js",
         "./lang": "./build/utils/lang.js",
@@ -33,9 +32,6 @@
     },
     "scripts": {
         "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"
-    },
-    "dependencies": {
-        "sass": "^1.89.2"
     },
     "devDependencies": {
         "@types/jsdom": "^20.0.1",
