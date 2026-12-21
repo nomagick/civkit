@@ -39,7 +39,7 @@ See the full runnable example and documentation in [packages/fe-examples/aot-csp
 ## Type-Checked Templates (TypeScript 7.1+)
 Templates are plain strings at runtime. With `@civkit/fe-tsmapper`, a TypeScript content mapper, TypeScript also checks them against their component class. It reports a misspelled member, a wrong type or an unassignable `*model` target on the template text, and hover, go-to-definition and rename reach into templates.
 
-It checks `.html` / `.tpl` template files (typed by the sibling `.ts` file, or a `<!-- civ:component Name -->` comment) and `html` templates in `.ets` files (typed by their class, or `html<Component>`...``). See [packages/fe-tsmapper/readme.md](../fe-tsmapper/readme.md).
+It checks `.html` / `.tpl` template files (typed by the sibling `.ts` file, or a `<!-- civ:component Name -->` comment) and `html` templates in `.ets` files (typed by their class, or `html<Component>`...``). See [packages/fe-tsmapper/README.md](../fe-tsmapper/README.md).
 
 ## FAQ
 ### Why another framework?

@@ -14,7 +14,7 @@ Build the monorepo once from its root (`npm run build`), then, in this directory
 
 One example per directory: an `index.html` page, its component in `app.ts` (or `app.ets`), and `main.ts`, which mounts it.
 
-`tsc` compiles them into `build/basics/`, through [`@civkit/fe-rsbuild`](../fe-rsbuild/readme.md), and Rsbuild bundles that JavaScript with each page; see `rsbuild.config.js`. `checked-counter/` is written as an `.ets` file, so its template is type-checked against the class ([`@civkit/fe-tsmapper`](../fe-tsmapper/readme.md)).
+`tsc` compiles them into `build/basics/`, through [`@civkit/fe-rsbuild`](../fe-rsbuild/README.md), and Rsbuild bundles that JavaScript with each page; see `rsbuild.config.js`. `checked-counter/` is written as an `.ets` file, so its template is type-checked against the class ([`@civkit/fe-tsmapper`](../fe-tsmapper/README.md)).
 
 ## `aot-csp/`
 

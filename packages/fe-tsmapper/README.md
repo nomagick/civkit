@@ -69,7 +69,7 @@ tsc type-checks `.ets` files and emits their declarations, but never their JavaS
 
 It also rewrites `./x.ets` imports to `./x.js`. Imports of `.ets` from `.ts` files are tsc's to rewrite: give the mapper entry `"outputExtensions": { ".ets": ".js" }` and set `rewriteRelativeImportExtensions`. `--listEmittedFiles` prints what it wrote.
 
-With Rsbuild, [`@civkit/fe-rsbuild`](../fe-rsbuild/readme.md) runs both before bundling, and in dev re-emits each `.ets` file as it changes. From code, `EtsProjectEmitter` does the same: `load(project)` reads the tsconfig, `emit(project)` emits every `.ets` file, `emitFile({ project, file })` just one.
+With Rsbuild, [`@civkit/fe-rsbuild`](../fe-rsbuild/README.md) runs both before bundling, and in dev re-emits each `.ets` file as it changes. From code, `EtsProjectEmitter` does the same: `load(project)` reads the tsconfig, `emit(project)` emits every `.ets` file, `emitFile({ project, file })` just one.
 
 ### VS Code
 

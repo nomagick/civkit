@@ -2,7 +2,7 @@
 
 An [Rsbuild](https://rsbuild.rs) plugin that compiles a project with `tsc` before Rsbuild bundles it. TypeScript is compiled by TypeScript, and Rsbuild only bundles the JavaScript, HTML and other assets.
 
-It also handles `.ets` files, TypeScript whose `html` templates [`@civkit/fe-tsmapper`](../fe-tsmapper/readme.md) type-checks. tsc type-checks them but never emits their JavaScript, so the plugin emits it.
+It also handles `.ets` files, TypeScript whose `html` templates [`@civkit/fe-tsmapper`](../fe-tsmapper/README.md) type-checks. tsc type-checks them but never emits their JavaScript, so the plugin emits it.
 
 ## Setup
 
