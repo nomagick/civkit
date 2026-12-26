@@ -15,6 +15,8 @@ Templates stay plain strings at runtime; nothing about them changes. For type-ch
 
 Names resolve the way the runtime resolves them: template locals first (loop variables, `$event`, `$element`), then the component, then globals.
 
+In `.ets` files, the tag of a child component (`<TaskItem>`, `</TaskItem>`) leads to its class: go to definition, hover and find references. The mapper reads the component's own `@ResolveComponents({ … })` decorators and `static components = { … }` initializer, keys matched to tag names regardless of case, as the runtime matches them. It follows entries whose value names a class (`TaskItem`, `'task-row': rows.TaskRow`); spreads, computed keys and inherited components are not followed.
+
 ## Files it handles
 
 - **`.html` / `.tpl`.** A template file. It is checked against the class exported by the sibling `.ts` file of the same name (`task-list.html` → `./task-list.ts`). When that module exports more than one class, or the class lives elsewhere, name it with a directive comment:
@@ -113,4 +115,5 @@ The mapper itself reports one error, `civ9001`, for expressions the runtime coul
 - **Editing features in templates.** The formatter, linked editing and auto-insert leave template text alone, and so do inlay hints: TypeScript would compute them on the generated code. In `.ets` files, the code around templates is formatted as usual.
 - **Rename from a cursor at an identifier's first character.** Renaming from a template fails when the cursor sits exactly on the first character of an identifier that directly follows other expression text, as in `Math.round(progress)`. TypeScript resolves that boundary to the preceding mapped text. Anywhere else in the identifier works.
 - **Templates with `${…}` holes.** Expressions containing a hole are not checked.
+- **Child-component tags in `.html` files.** Their tags do not lead to the component class: the components are declared in the sibling `.ts` file, which the mapper does not read.
 - **Child-component bindings.** `.prop` on a child component (`<TaskItem .task="…">`) is checked as an expression, not against the child component's property type.

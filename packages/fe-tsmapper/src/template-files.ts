@@ -4,7 +4,7 @@ import { EtsSourceFile, type EtsClass, type EtsTemplate, type TypeScriptParser }
 import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
 import type { Diagnostic, TransformResult } from './protocol.ts';
 import { SourceText, type SourceRange } from './source-text.ts';
-import { TemplateCodeGenerator, type ScopeAccess } from './template-codegen.ts';
+import { TemplateCodeGenerator, type ComponentReference, type ScopeAccess } from './template-codegen.ts';
 import { TemplateDocument } from './template-document.ts';
 
 /** Picks the class exported by a module: `__CivPickComponent<typeof import(...)>`. */
@@ -39,7 +39,7 @@ export class HtmlTemplateFile {
         const out = new MappedCodeBuilder();
         this._writeHostImport(out);
 
-        const gen = new TemplateCodeGenerator(out, 'element');
+        const gen = new TemplateCodeGenerator(out, { access: 'element' });
         out.append('(function (this: __Host) {\n');
         gen.writePrelude('__Host');
         gen.writeNodes(this.document.nodes, []);
@@ -85,6 +85,8 @@ interface CheckedTemplate {
     access: ScopeAccess;
     /** The class whose body the check goes in; the end of the file without one. */
     within?: EtsClass;
+    /** The class the template runs on, when it is in this file: its child components resolve tag names. */
+    host?: EtsClass;
 }
 
 /** Inside a class's static block, the class itself: `this` there is its constructor. */
@@ -164,9 +166,10 @@ export class EtsTemplateFile {
             const within = host && !host.ambient && host.bodyEnd !== undefined ? host : undefined;
             const typeArgument = template.typeArgument && this._textOf(template.typeArgument);
             if (within && (!typeArgument || typeArgument === within.name)) {
-                checked.push({ template, hostType: `InstanceType<typeof ${CLASS_REF}>`, access: 'property', within });
+                checked.push({ template, hostType: `InstanceType<typeof ${CLASS_REF}>`, access: 'property', within, host: within });
             } else if (typeArgument) {
-                checked.push({ template, hostType: typeArgument, access: 'element', within });
+                const named = this.source.classes.filter((cls) => cls.name === typeArgument);
+                checked.push({ template, hostType: typeArgument, access: 'element', within, host: named.length === 1 ? named[0] : undefined });
             }
         }
         checked.sort((a, b) => a.template.literal.start - b.template.literal.start);
@@ -201,7 +204,9 @@ export class EtsTemplateFile {
     /** `;(function (this: Host) { <check> });` */
     protected _writeCheck(out: MappedCodeBuilder, checked: CheckedTemplate) {
         out.append(`;(function (this: ${checked.hostType}) {\n`);
-        const gen = new TemplateCodeGenerator(out, checked.access);
+        const components: ComponentReference[] = (checked.host?.components ?? [])
+            .map((entry) => ({ key: entry.key, classRef: this._textOf(entry.value) }));
+        const gen = new TemplateCodeGenerator(out, { access: checked.access, components });
         gen.writePrelude(checked.hostType);
         gen.writeNodes(new TemplateDocument(checked.template.text).nodes, []);
         this.diagnostics.push(...gen.diagnostics);

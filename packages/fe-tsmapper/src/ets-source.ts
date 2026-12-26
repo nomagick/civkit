@@ -1,13 +1,22 @@
 import { API, ScriptKind } from 'typescript/sync';
 import {
+    isCallExpression,
     isClassDeclaration,
     isClassExpression,
+    isDecorator,
     isIdentifier,
     isNoSubstitutionTemplateLiteral,
+    isObjectLiteralExpression,
+    isPropertyAccessExpression,
+    isPropertyAssignment,
+    isPropertyDeclaration,
+    isShorthandPropertyAssignment,
+    isStringLiteral,
     isTaggedTemplateExpression,
     NodeFlags,
     SyntaxKind,
     type ClassLikeDeclaration,
+    type Expression,
     type NoSubstitutionTemplateLiteral,
     type Node,
     type SourceFile,
@@ -19,9 +28,19 @@ import { SourceText, type DerivedPart, type SourceRange } from './source-text.ts
 /** Stands in for a `${…}` hole in template text; expressions containing it are not checked. */
 export const HOLE_MARKER = '\ue000';
 
+/** A child component a class resolves by tag name: `@ResolveComponents({ key: value })`, or `static components = { … }`. */
+export interface EtsComponentEntry {
+    /** The key, which the runtime matches against tag names regardless of case. */
+    key: string;
+    /** The value expression, the component class. */
+    value: SourceRange;
+}
+
 export interface EtsClass {
     /** Absent for anonymous class expressions. */
     name?: string;
+    /** The child components it declares itself; inherited ones are not followed. */
+    components: EtsComponentEntry[];
     /** Declared with `declare`, or inside an ambient context: nothing there runs. */
     ambient: boolean;
     /** Offset of the `}` closing the class body; absent while it is missing, as during an edit. */
@@ -78,6 +97,8 @@ interface LiteralPart {
  */
 export class EtsSourceFile {
     readonly templates: EtsTemplate[] = [];
+    /** Every class of the file, in order. */
+    readonly classes: EtsClass[] = [];
 
     constructor(
         readonly fileName: string,
@@ -94,6 +115,7 @@ export class EtsSourceFile {
     protected _visit(node: Node, host: EtsClass | undefined): void {
         if (isClassDeclaration(node) || isClassExpression(node)) {
             host = this._readClass(node);
+            this.classes.push(host);
         } else if (isTaggedTemplateExpression(node)) {
             this._readTemplate(node, host);
         }
@@ -108,9 +130,58 @@ export class EtsSourceFile {
 
         return {
             name: node.name?.text,
+            components: this._readComponents(node),
             ambient: declared || (node.flags & NodeFlags.Ambient) !== 0,
             bodyEnd: this.text[closingBrace] === '}' ? closingBrace : undefined,
         };
+    }
+
+    /** Entries of `@ResolveComponents({ … })` decorators and of a `static components = { … }` initializer. */
+    protected _readComponents(node: ClassLikeDeclaration): EtsComponentEntry[] {
+        const entries: EtsComponentEntry[] = [];
+        for (const modifier of node.modifiers ?? []) {
+            if (!isDecorator(modifier) || !isCallExpression(modifier.expression)) {
+                continue;
+            }
+            const call = modifier.expression;
+            const callee = isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
+            if (isIdentifier(callee) && callee.text === 'ResolveComponents' && call.arguments[0]) {
+                entries.push(...this._readComponentMap(call.arguments[0]));
+            }
+        }
+        for (const member of node.members) {
+            if (!isPropertyDeclaration(member) || !member.initializer || !isIdentifier(member.name) || member.name.text !== 'components') {
+                continue;
+            }
+            if (member.getModifiers()?.some((m) => m.kind === SyntaxKind.StaticKeyword)) {
+                entries.push(...this._readComponentMap(member.initializer));
+            }
+        }
+
+        return entries;
+    }
+
+    /**
+     * `{ TaskItem, 'task-row': rows.TaskRow }`. Only values that name a class (`A`, `a.B`) are
+     * kept: spread, computed keys and other expressions are skipped.
+     */
+    protected _readComponentMap(expr: Expression): EtsComponentEntry[] {
+        if (!isObjectLiteralExpression(expr)) {
+            return [];
+        }
+        const entries: EtsComponentEntry[] = [];
+        for (const prop of expr.properties) {
+            if (isShorthandPropertyAssignment(prop) && isIdentifier(prop.name)) {
+                entries.push({ key: prop.name.text, value: { start: prop.name.getStart(), end: prop.name.end } });
+            } else if (isPropertyAssignment(prop) && isEntityName(prop.initializer)) {
+                const name = prop.name;
+                if (isIdentifier(name) || isStringLiteral(name) || isNoSubstitutionTemplateLiteral(name)) {
+                    entries.push({ key: name.text, value: { start: prop.initializer.getStart(), end: prop.initializer.end } });
+                }
+            }
+        }
+
+        return entries;
     }
 
     protected _readTemplate(node: TaggedTemplateExpression, host: EtsClass | undefined) {
@@ -171,6 +242,18 @@ export class EtsSourceFile {
 
         return file.derive(derived);
     }
+}
+
+/** `A`, or `a.b.C`: a name usable in a type query. */
+function isEntityName(node: Node): boolean {
+    while (isPropertyAccessExpression(node)) {
+        if (!isIdentifier(node.name)) {
+            return false;
+        }
+        node = node.expression;
+    }
+
+    return isIdentifier(node);
 }
 
 const SINGLE_CHARACTER_ESCAPES: Record<string, string> = {

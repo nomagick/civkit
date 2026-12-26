@@ -13,6 +13,10 @@ export interface TemplateElement {
     kind: 'element';
     /** Lower-cased tag name. */
     tagName: string;
+    /** The tag name as written in the start tag; absent where the parser inserted the element. */
+    startTagName?: SourceText;
+    /** The tag name as written in the end tag, if there is one. */
+    endTagName?: SourceText;
     attributes: TemplateAttribute[];
     children: TemplateNode[];
 }
@@ -200,7 +204,22 @@ export class TemplateDocument {
             attributes.push({ name, value: reconcile(rawValue, attr.value, DecodingMode.Attribute) });
         }
         const children = elem.nodeName === 'template' ? [] : this._convertChildren(elem.childNodes);
+        const loc = elem.sourceCodeLocation;
 
-        return { kind: 'element', tagName: elem.tagName.toLowerCase(), attributes, children };
+        return {
+            kind: 'element',
+            tagName: elem.tagName.toLowerCase(),
+            startTagName: loc?.startTag && this._tagName(loc.startTag.startOffset + '<'.length, elem.tagName),
+            endTagName: loc?.endTag && this._tagName(loc.endTag.startOffset + '</'.length, elem.tagName),
+            attributes,
+            children,
+        };
+    }
+
+    /** The tag name written at `start`, if the source there spells it (in any case). */
+    protected _tagName(start: number, tagName: string): SourceText | undefined {
+        const name = this.source.slice(start, start + tagName.length);
+
+        return name.text.toLowerCase() === tagName.toLowerCase() ? name : undefined;
     }
 }

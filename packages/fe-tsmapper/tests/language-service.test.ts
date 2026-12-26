@@ -129,12 +129,13 @@ const where = (uri: string, range: { start: { line: number; character: number; }
 describe('language service features through the mapper', () => {
     linkMapperInto(path.join(fixturesDir, 'project'));
     const client = new LspClient(path.join(fixturesDir, 'project'));
-    const files = ['src/task-list.html', 'src/task-list.ts', 'src/task-item.ets'];
+    const files = ['src/task-list.html', 'src/task-list.ts', 'src/task-item.ets', 'src/task-board.ets'];
 
     before(async () => {
         await client.start(files);
         await client.ready('src/task-list.html', 'heading');
         await client.ready('src/task-item.ets', 'secretNote');
+        await client.ready('src/task-board.ets', 'tasks"');
     });
     after(() => client.stop());
 
@@ -146,6 +147,23 @@ describe('language service features through the mapper', () => {
         const locations = (Array.isArray(result) ? result : [result]).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
         const decl = client.position('src/task-list.ts', 'heading');
         assert.deepEqual(locations, [`task-list.ts@${decl.line}:${decl.character}`]);
+    });
+
+    it('goes from a child component tag in an .ets template to the component class', async () => {
+        const decl = client.position('src/task-item.ets', 'TaskItem extends');
+        for (const at of [client.inside('src/task-board.ets', 'TaskItem *for'), client.inside('src/task-board.ets', 'TaskItem>')]) {
+            const result = await client.request('textDocument/definition', { textDocument: { uri: client.uri('src/task-board.ets') }, position: at });
+            const locations = (Array.isArray(result) ? result : [result]).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
+            assert.deepEqual(locations, [`task-item.ets@${decl.line}:${decl.character}`]);
+        }
+    });
+
+    it('describes a child component tag in an .ets template as its class', async () => {
+        const result = await client.request('textDocument/hover', {
+            textDocument: { uri: client.uri('src/task-board.ets') },
+            position: client.inside('src/task-board.ets', 'TaskItem *for'),
+        });
+        assert.match(JSON.stringify(result.contents), /class TaskItem/);
     });
 
     it('describes a private member used in an .ets template', async () => {

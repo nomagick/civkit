@@ -1,6 +1,6 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { EtsTemplateFile, HtmlTemplateFile, TypeScriptParser, DIAGNOSTIC_INVALID_EXPRESSION } from '@civkit/fe-tsmapper';
+import { EtsTemplateFile, HtmlTemplateFile, SpanMapKind, TypeScriptParser, DIAGNOSTIC_INVALID_EXPRESSION } from '@civkit/fe-tsmapper';
 import { assertValidMappings, offsetOf, originalOffsetOf } from './helpers.ts';
 
 describe('HtmlTemplateFile', () => {
@@ -163,5 +163,63 @@ describe('EtsTemplateFile', () => {
         assert.ok(text.includes('__s.fine'));
         assert.ok(!text.includes('__s.no'));
         assert.ok(!text.includes('__s.nope'));
+    });
+
+    it('maps the tags of resolved child components to their classes', () => {
+        const content = [
+            "import { html, Template, CivComponent, ResolveComponents } from '@civkit/fe';",
+            "import * as rows from './rows.ets';",
+            "@ResolveComponents({ TaskItem, 'task-row': rows.TaskRow, Inline: class extends CivComponent { } })",
+            '@Template(html`<ul><taskitem .task="t"></TaskItem><task-row></task-row><inline></inline><p></p></ul>`)',
+            'export class A extends CivComponent {',
+            '    static override components = { ...CivComponent.components, Extra };',
+            '    t = 1;',
+            '}',
+            'class TaskItem extends CivComponent { }',
+            'class Extra extends CivComponent { }',
+            '',
+        ].join('\n');
+        const result = transform(content);
+        const text = result.text;
+        const atomAt = (virtual: number) => result.mappings!.find(([vStart, , , , kind]) => kind === SpanMapKind.Atom && vStart === virtual);
+        const tagRefs = (classRef: string) => {
+            const written = `(null! as typeof ${classRef});`;
+            const found: [number, number][] = [];
+            for (let at = text.indexOf(written); at >= 0; at = text.indexOf(written, at + 1)) {
+                const segment = atomAt(at + '(null! as typeof '.length);
+                assert.ok(segment, `${classRef} at ${at} is not mapped`);
+                found.push([segment[2], segment[3]]);
+            }
+
+            return found;
+        };
+        // Matched regardless of case; start and end tags both map, with tag-name length.
+        assert.deepEqual(tagRefs('TaskItem'), [
+            [offsetOf(content, 'taskitem'), 'taskitem'.length],
+            [offsetOf(content, 'TaskItem>'), 'TaskItem'.length],
+        ]);
+        assert.deepEqual(tagRefs('rows.TaskRow'), [
+            [offsetOf(content, 'task-row>'), 'task-row'.length],
+            [offsetOf(content, 'task-row>', 1), 'task-row'.length],
+        ]);
+        // Not a name: left alone. Not a component: nothing written.
+        assert.ok(!text.includes('typeof class'), text);
+        assert.equal(text.match(/null! as typeof/g)?.length, 4, text);
+        // The tag comes before the element's own expressions.
+        assert.ok(text.indexOf('(null! as typeof TaskItem);') < text.indexOf('(__s.t);'), text);
+    });
+
+    it('reads components from a static components initializer, and for a type argument naming a class of the file', () => {
+        const content = [
+            "import { html, CivComponent } from '@civkit/fe';",
+            'export class A extends CivComponent {',
+            '    static override components = { Extra };',
+            '}',
+            'class Extra extends CivComponent { }',
+            'export const tpl = html<A>`<extra></extra>`;',
+            '',
+        ].join('\n');
+        const text = transform(content).text;
+        assert.equal(text.match(/\(null! as typeof Extra\);/g)?.length, 2, text);
     });
 });

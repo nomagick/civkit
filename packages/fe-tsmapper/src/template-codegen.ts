@@ -4,7 +4,7 @@ import { attrToTrait, type Traits } from '@civkit/fe/protocol';
 import { parseTemplateSpans } from '@civkit/fe/template-parser';
 import { HOLE_MARKER } from './ets-source.ts';
 import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
-import type { Diagnostic } from './protocol.ts';
+import { SpanMapFeature, type Diagnostic } from './protocol.ts';
 import type { SourceRange, SourceText } from './source-text.ts';
 import type { TemplateElement, TemplateNode } from './template-document.ts';
 
@@ -17,6 +17,28 @@ import type { TemplateElement, TemplateNode } from './template-document.ts';
 export type ScopeAccess = 'property' | 'element';
 
 export const DIAGNOSTIC_INVALID_EXPRESSION = 9001;
+
+/** A child component the host resolves by tag name, as `@ResolveComponents({ [key]: <class> })` declares it. */
+export interface ComponentReference {
+    /** Matched against tag names regardless of case, as the runtime matches it. */
+    key: string;
+    /** Code naming the component class (`TaskItem`, `rows.TaskRow`), in scope where the check is written. */
+    classRef: string;
+}
+
+/**
+ * Language features for a component's tag name: it navigates to, describes and is found as a
+ * reference of the class. Renaming is left out: the tag is a key of the component map, not the
+ * class's name.
+ */
+const COMPONENT_TAG_FEATURES = SpanMapFeature.Hover | SpanMapFeature.Definition | SpanMapFeature.TypeDefinition
+    | SpanMapFeature.Implementation | SpanMapFeature.References | SpanMapFeature.DocumentHighlights;
+
+export interface TemplateCodeGeneratorOptions {
+    access: ScopeAccess;
+    /** The child components the host resolves. */
+    components?: readonly ComponentReference[];
+}
 
 /** Stands for the assigned value when a `*model` target is analyzed. */
 const MODEL_VALUE = '$__civ_value';
@@ -45,11 +67,19 @@ interface ElementTrait {
  */
 export class TemplateCodeGenerator {
     readonly diagnostics: Diagnostic[] = [];
+    protected readonly access: ScopeAccess;
+    /** Component classes by upper-cased key. */
+    protected readonly components = new Map<string, string>();
 
     constructor(
         protected readonly out: MappedCodeBuilder,
-        protected readonly access: ScopeAccess,
-    ) { }
+        options: TemplateCodeGeneratorOptions,
+    ) {
+        this.access = options.access;
+        for (const { key, classRef } of options.components ?? []) {
+            this.components.set(key.toUpperCase(), classRef);
+        }
+    }
 
     /** Opens the block's scope: helper types, and `__s`, the component of type `hostType`. */
     writePrelude(hostType: string) {
@@ -87,6 +117,9 @@ export class TemplateCodeGenerator {
         const traits = this._traitsOf(elem);
         const find = (name: string) => traits.find((t) => t.trait[0] === name);
         let closers = 0;
+        // Before the element's own scopes: the class is named in the host's scope.
+        const classRef = this.components.get(elem.tagName.toUpperCase());
+        this._writeComponentTag(elem.startTagName, classRef);
 
         // The runtime clones the element per iteration, so everything else on it, its `*if` included, is inside the loop.
         const forTrait = find('for');
@@ -148,8 +181,21 @@ export class TemplateCodeGenerator {
         for (let i = 0; i < closers; i++) {
             this.out.append('}\n');
         }
+        this._writeComponentTag(elem.endTagName, classRef);
         // An element with `*for` closes its loop after its `if`, so nothing can chain onto it.
         return opensChain && !forTrait;
+    }
+
+    /**
+     * A child component's tag name, written as the type of its class: `(null! as typeof TaskItem);`,
+     * the class name mapped to the tag name. A type query, so a class declared further down the file
+     * is not reported as used before its declaration.
+     */
+    protected _writeComponentTag(tagName: SourceText | undefined, classRef: string | undefined) {
+        if (!tagName || !classRef) {
+            return;
+        }
+        this.out.append('(null! as typeof ').appendSource(tagName.asAtom(classRef), { features: COMPONENT_TAG_FEATURES }).append(');\n');
     }
 
     protected _traitsOf(elem: TemplateElement): ElementTrait[] {
