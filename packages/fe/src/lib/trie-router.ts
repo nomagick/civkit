@@ -105,55 +105,41 @@ export class TrieRouter<D = unknown> {
             this._fillRouteVecs();
         }
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
-        let ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;
-
-        let stack = route;
-
-        ({ ptr, deviation: stack } = ptr.seek(...stack));
+        const ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;
+        const stack = route;
 
         if (stack.length === 0) {
             return ptr.payload?.data ? ptr.payload?.data.map((x) => [x, props]) : [];
         }
 
-        const nextSteps: Array<[TrieNode<RouteKey, RouteVec<D>>, Record<string, string>]> = [];
-        const matchRests: Array<[D, Record<string, string>]> = [];
-
-        if (ptr.children) {
-            for (const v of ptr.children.values()) {
-                if (!v.payload?.matchAnyAsProp) {
-                    continue;
-                }
-                if (v.payload?.matchRest) {
-                    if (v.payload?.data) {
-                        const nextProps = { ...props, [v.payload.matchAnyAsProp]: safeDecodeURIComponent(stack.join(this.delimiter)) };
-                        for (const x of v.payload.data) {
-                            matchRests.push([x, nextProps]);
-                        }
-                    }
-
-                    continue;
-                }
-
-                nextSteps.push([v, { ...props, [v.payload.matchAnyAsProp]: safeDecodeURIComponent(stack[0]) }]);
+        // Static segments take priority; params and rests are tried only when the static branch has no match.
+        const staticChild = ptr.children?.get(stack[0]);
+        if (staticChild) {
+            const staticMatches = this.match(stack.slice(1), staticChild, props);
+            if (staticMatches.length) {
+                return staticMatches;
             }
         }
 
-        if (!nextSteps.length && !matchRests.length) {
-            let l2ptr = ptr;
-            while (l2ptr.parent && l2ptr.parent !== this.root) {
-                l2ptr = l2ptr.parent;
-                stack.unshift(l2ptr.key);
-                if (l2ptr.payload?.matchAnyAsProp && l2ptr.payload?.matchRest) {
-                    if (l2ptr.payload?.data) {
-                        const nextProps = { ...props, [l2ptr.payload.matchAnyAsProp]: safeDecodeURIComponent(stack.join(this.delimiter)) };
-                        for (const x of l2ptr.payload.data) {
-                            matchRests.push([x, nextProps]);
-                        }
-                        break;
+        const nextSteps: Array<[TrieNode<RouteKey, RouteVec<D>>, Record<string, string>]> = [];
+        const matchRests: Array<[D, Record<string, string>]> = [];
+
+        for (const v of ptr.children?.values() || []) {
+            if (!v.payload?.matchAnyAsProp) {
+                continue;
+            }
+            if (v.payload?.matchRest) {
+                if (v.payload?.data) {
+                    const nextProps = { ...props, [v.payload.matchAnyAsProp]: safeDecodeURIComponent(stack.join(this.delimiter)) };
+                    for (const x of v.payload.data) {
+                        matchRests.push([x, nextProps]);
                     }
                 }
 
+                continue;
             }
+
+            nextSteps.push([v, { ...props, [v.payload.matchAnyAsProp]: safeDecodeURIComponent(stack[0]) }]);
         }
 
         return nextSteps.flatMap(([node, props]) => this.match(stack.slice(1), node, props)).concat(matchRests);

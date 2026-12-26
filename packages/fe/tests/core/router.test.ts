@@ -337,3 +337,80 @@ describe('CivRouter route matching', () => {
         }
     });
 });
+
+describe('TrieRouter matching', () => {
+    @Template(html`<div></div>`)
+    class Bare extends CivRouter {
+        routes: RouteDefinition[] = [];
+        override async gotoPath() {
+            return undefined;
+        }
+    }
+
+    let bare: Bare;
+    beforeEach(() => {
+        bare = new Bare();
+    });
+    afterEach(() => {
+        bare.cleanup();
+    });
+
+    /** Registers the paths, then returns [path, params] of every match for `url`, best first. */
+    function matches(paths: string[], url: string) {
+        for (const path of paths) bare.trieRouter.register(path, { path, component: Page });
+
+        return bare.trieRouter.match(url).map(([route, params]) => [route.path, params]);
+    }
+
+    it('falls back to a top-level catch-all under a known prefix', () => {
+        const routes = ['/zh', '/zh/posts/:slug', '/::rest'];
+
+        assert.deepEqual(matches(routes, '/zh/nope'), [['/::rest', { rest: 'zh/nope' }]]);
+        assert.deepEqual(bare.trieRouter.match('/zh/posts/a/b').map(([r, p]) => [r.path, p]), [['/::rest', { rest: 'zh/posts/a/b' }]]);
+        assert.deepEqual(bare.trieRouter.match('/zh/posts/a').map(([r, p]) => [r.path, p]), [['/zh/posts/:slug', { slug: 'a' }]]);
+        assert.deepEqual(bare.trieRouter.match('/zh').map(([r, p]) => [r.path, p]), [['/zh', {}]]);
+    });
+
+    it('prefers a static segment over a parameter', () => {
+        const routes = ['/posts/new', '/posts/:slug'];
+
+        assert.deepEqual(matches(routes, '/posts/new'), [['/posts/new', {}]]);
+        assert.deepEqual(bare.trieRouter.match('/posts/x').map(([r, p]) => [r.path, p]), [['/posts/:slug', { slug: 'x' }]]);
+    });
+
+    it('backtracks from a static dead end to a parameter', () => {
+        assert.deepEqual(matches(['/posts/new', '/posts/:slug/edit'], '/posts/new/edit'), [['/posts/:slug/edit', { slug: 'new' }]]);
+    });
+
+    it('backtracks from a static node that holds no route', () => {
+        // `/posts` exists only as part of `/posts/:slug`.
+        assert.deepEqual(matches(['/:lang', '/posts/:slug'], '/posts'), [['/:lang', { lang: 'posts' }]]);
+    });
+
+    it('picks the nearest catch-all', () => {
+        const routes = ['/docs/::path', '/::rest'];
+
+        assert.deepEqual(matches(routes, '/docs/a/b'), [['/docs/::path', { path: 'a/b' }]]);
+        assert.deepEqual(bare.trieRouter.match('/other/a').map(([r, p]) => [r.path, p]), [['/::rest', { rest: 'other/a' }]]);
+    });
+
+    it('fills a catch-all with the actual, decoded segments', () => {
+        // The dead end goes through `:slug`; the rest must hold the path, not the route's keys.
+        assert.deepEqual(matches(['/posts/:slug', '/::rest'], '/posts/a%20b/c'), [['/::rest', { rest: 'posts/a b/c' }]]);
+    });
+
+    it('lists parameter matches before catch-all matches at the same level', () => {
+        assert.deepEqual(matches(['/a/:x', '/a/::rest'], '/a/1'), [['/a/:x', { x: '1' }], ['/a/::rest', { rest: '1' }]]);
+    });
+
+    it('matches the root route and lets a catch-all take everything else', () => {
+        const routes = ['/', '/::rest'];
+
+        assert.deepEqual(matches(routes, '/'), [['/', {}]]);
+        assert.deepEqual(bare.trieRouter.match('/x').map(([r, p]) => [r.path, p]), [['/::rest', { rest: 'x' }]]);
+    });
+
+    it('matches nothing when no route fits', () => {
+        assert.deepEqual(matches(['/posts/:slug'], '/posts/a/b'), []);
+    });
+});
