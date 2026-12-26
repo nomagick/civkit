@@ -2,8 +2,8 @@
 import { nsCollection } from "../protocol.ts";
 
 
-let serial = 1;
 export const REACTIVE_TEMPLATE_IDENTIFIER = Symbol('REACTIVE_TEMPLATE_IDENTIFIER');
+const REACTIVE_TEMPLATE_SOURCE = Symbol('REACTIVE_TEMPLATE_SOURCE');
 export const REACTIVE_TEMPLATE_DOM = Symbol('REACTIVE_TEMPLATE_DOM');
 export const REACTIVE_TEMPLATE_SHEET = Symbol('REACTIVE_TEMPLATE_SHEET');
 export interface ReactiveTemplateMixin {
@@ -30,29 +30,87 @@ export function onComponentIdentified(listener: (target: ReactiveTemplateMixin) 
     };
 }
 
-export function identify(target: ReactiveTemplateMixin, reIdentity?: any): string {
+const BASE62_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function notifyIdentified(target: ReactiveTemplateMixin) {
+    for (const listener of identifyListeners) {
+        listener(target);
+    }
+}
+
+/**
+ * 53-bit string hash (cyrb53), in base 62 (at most 9 characters). Not cryptographic: it only
+ * has to keep component identifiers apart and stay the same across loads and builds.
+ */
+export function hashText(text: string): string {
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+    h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+    h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+
+    let n = 4294967296 * (2097151 & h2) + (h1 >>> 0);
+    let out = '';
+    do {
+        out = BASE62_DIGITS[n % 62] + out;
+        n = Math.floor(n / 62);
+    } while (n > 0);
+
+    return out;
+}
+
+/**
+ * Records template/sheet source text on the class itself, for `identify` to hash.
+ * Drops an identifier computed before, as it no longer covers all the sources.
+ */
+function addTemplateSource(target: ReactiveTemplateMixin, kind: string, text: string) {
+    const isFirstSource = !Object.hasOwn(target, REACTIVE_TEMPLATE_SOURCE);
+    const sources: string[] = isFirstSource ? [] : Reflect.get(target, REACTIVE_TEMPLATE_SOURCE);
+    sources.push(`${kind}:${text}`);
+    Reflect.set(target, REACTIVE_TEMPLATE_SOURCE, sources);
+    Reflect.deleteProperty(target, REACTIVE_TEMPLATE_IDENTIFIER);
+
+    if (isFirstSource) {
+        notifyIdentified(target);
+    }
+}
+
+/**
+ * The identifier of a component class: `<ClassName>-<hash>`, the same on every load and build.
+ *
+ * - A class with its own template or sheet hashes their source text.
+ * - A class without either takes the identifier of the nearest ancestor that has one.
+ * - Otherwise the class name is hashed.
+ */
+export function identify(target: ReactiveTemplateMixin): string {
     if (!(typeof target === 'function')) {
         throw new TypeError("Only Class can be identified");
     }
 
-    const n = Reflect.get(target, REACTIVE_TEMPLATE_IDENTIFIER);
-    if (n && !reIdentity) {
-        return n;
+    if (Object.hasOwn(target, REACTIVE_TEMPLATE_IDENTIFIER)) {
+        return target[REACTIVE_TEMPLATE_IDENTIFIER]!;
     }
 
-    const thisSerial = serial++;
-
-    const nn = `${target.name}-0x${thisSerial.toString(16)}`;
-
-    Reflect.set(target, REACTIVE_TEMPLATE_IDENTIFIER, nn);
-
-    if (identifyListeners.size) {
-        for (const listener of identifyListeners) {
-            listener(target);
-        }
+    let id: string;
+    if (Object.hasOwn(target, REACTIVE_TEMPLATE_SOURCE)) {
+        const sources: string[] = Reflect.get(target, REACTIVE_TEMPLATE_SOURCE);
+        id = `${target.name}-${hashText(sources.join('\n'))}`;
+    } else if (Reflect.has(target, REACTIVE_TEMPLATE_SOURCE)) {
+        return identify(Object.getPrototypeOf(target));
+    } else {
+        id = `${target.name}-${hashText(target.name)}`;
+        notifyIdentified(target);
     }
 
-    return nn;
+    Reflect.set(target, REACTIVE_TEMPLATE_IDENTIFIER, id);
+
+    return id;
 }
 
 export function HTML(text: string, isElementTemplate?: boolean) {
@@ -60,7 +118,7 @@ export function HTML(text: string, isElementTemplate?: boolean) {
         if (typeof target !== 'function') {
             throw new TypeError("HTML decorator is intended for classes themselves.");
         }
-        identify(target);
+        addTemplateSource(target, isElementTemplate ? 'element-html' : 'html', text);
 
         const doc = new DOMParser().parseFromString(text, 'text/html');
 
@@ -76,7 +134,7 @@ export function SVG(text: string) {
         if (typeof target !== 'function') {
             throw new TypeError("SVG decorator is intended for classes themselves.");
         }
-        identify(target);
+        addTemplateSource(target, 'svg', text);
 
         let doc: Document;
 
@@ -102,7 +160,7 @@ export function XHTML(text: string) {
         if (typeof target !== 'function') {
             throw new TypeError("XHTML decorator is intended for classes themselves.");
         }
-        identify(target);
+        addTemplateSource(target, 'xhtml', text);
 
         const nsInjections = [
             'xmlns="http://www.w3.org/1999/xhtml"',
@@ -167,7 +225,7 @@ export function CSS(text: string, isGlobal: boolean = false) {
         if (typeof target !== 'function') {
             throw new TypeError("CSS decorator is intended for classes themselves.");
         }
-        identify(target, !target.hasOwnProperty(REACTIVE_TEMPLATE_IDENTIFIER));
+        addTemplateSource(target, isGlobal ? 'global-css' : 'css', text);
 
         Reflect.set(target.prototype, REACTIVE_TEMPLATE_SHEET, { text, isGlobal });
     };
