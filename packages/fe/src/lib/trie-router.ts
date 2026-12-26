@@ -26,6 +26,9 @@ export class TrieRouter<D = unknown> {
 
     root = new TrieNode<RouteKey, RouteVec<D>>('', {});
 
+    /** Set by register(), cleared once `:param` / `::rest` nodes are prepared for matching. */
+    protected _routeVecsDirty = false;
+
     register(inputRoute: string | RouteKey[], data: D) {
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
         const node = this.root.insert(...route);
@@ -33,13 +36,23 @@ export class TrieRouter<D = unknown> {
         node.payload.data ??= [];
         node.payload.data.push(data);
 
+        this._routeVecsDirty = true;
         this.fillRouteVecRoutine();
 
         return node;
     }
 
+    // Batches the preparation after a run of register() calls. match() also prepares on demand,
+    // so a route registered in the current tick matches right away.
     @perNextTick
     fillRouteVecRoutine() {
+        if (this._routeVecsDirty) {
+            this._fillRouteVecs();
+        }
+    }
+
+    protected _fillRouteVecs() {
+        this._routeVecsDirty = false;
         const matchAnyNodes = [];
         for (const node of this.root.traverse()) {
             const key = node.key;
@@ -88,6 +101,9 @@ export class TrieRouter<D = unknown> {
         inputPtr: TrieNode<RouteKey, RouteVec<D>> = this.root,
         props: Record<string, string> = {}
     ): [D, Record<string, string>][] {
+        if (this._routeVecsDirty) {
+            this._fillRouteVecs();
+        }
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
         let ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;
 

@@ -1,10 +1,10 @@
 import { TrieRouter } from './lib/trie-router.ts';
 import { CivComponent, isCivComponent } from './civ-component.ts';
-import { runOncePerInstance } from './lib/once.ts';
 import { DomConstructionTaskType, NodeGroupToggleTask } from './dom.ts';
 import { setImmediate } from './lib/lang.ts';
 
 let serial = 0;
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
 type CustomRouteFunction = (this: CivRouter, params: {
     searchParams?: URLSearchParams;
@@ -33,12 +33,15 @@ export abstract class CivRouter extends CivComponent {
 
     trieRouter: TrieRouter<RouteDefinition> = new TrieRouter();
 
+    /** The URL of the view rendered last (set as a path navigation starts). */
+    currentUrl?: URL;
+
     current?: {
         route: RouteDefinition;
         searchParams?: URLSearchParams;
         routeParams?: Record<string, unknown>;
         component?: CivComponent;
-    }
+    };
 
     abstract routes: RouteDefinition[];
 
@@ -51,42 +54,33 @@ export abstract class CivRouter extends CivComponent {
         this._revokers ??= new Set();
         this._revokers.add(abortController);
 
+        // Decided by URL, not by history state: entries the browser creates itself (fragment
+        // navigation, a hash typed in the address bar) carry no router state but still need a view.
         window.addEventListener('popstate', (ev) => {
             const targetUrl = new URL(window.location.href);
-            if (ev.state && ev.state.__type === 'routerState') {
-                if (ev.state.path) {
-                    this.gotoPath(targetUrl, {
-                        overrideTransition: !ev.hasUAVisualTransition,
-                        state: 'ignore',
-                    });
-                }
+            const from = this.currentUrl;
+            // Same pathname and search as the view shown: at most an anchor moved, the browser scrolls.
+            if (from && this.isSameView(targetUrl, from)) {
+                return;
             }
+            if (!this.matchUrl(targetUrl)) {
+                return;
+            }
+            this.gotoPath(targetUrl, {
+                overrideTransition: !ev.hasUAVisualTransition,
+                state: 'ignore',
+            });
         }, { signal: abortController.signal });
         document.addEventListener('click', (ev) => {
-            const target = ev.target as HTMLAnchorElement;
-            if (target.tagName !== 'A') {
-                return;
-            }
-            // don't redirect with control keys
-            if (ev.metaKey || ev.altKey || ev.ctrlKey || ev.shiftKey) return;
-            // don't redirect when preventDefault called
-            if (ev.defaultPrevented) return;
-            // don't redirect on right click
-            if (ev.button !== undefined && ev.button !== 0) return;
-
-            if (!target.href || target.target || target.download || target.rel) {
-                return;
-            }
-            const parsed = new URL(target.href, window.location.href);
-            if (parsed.origin !== window.location.origin) {
+            const url = this.resolveLinkClick(ev);
+            if (!url) {
                 return;
             }
             ev.preventDefault();
-            this.gotoPath(parsed);
+            this.gotoPath(url);
         }, { signal: abortController.signal });
 
         setImmediate(() => {
-            this._register();
             this.gotoPath(window.location.href, {
                 overrideTransition: false,
                 state: 'replace',
@@ -94,8 +88,75 @@ export abstract class CivRouter extends CivComponent {
         });
     }
 
-    @runOncePerInstance
-    protected _register() {
+    protected resolveLinkClick(ev: MouseEvent): URL | undefined {
+        if (ev.defaultPrevented) return undefined;
+        // don't redirect on right or middle click
+        if (ev.button !== undefined && ev.button !== 0) return undefined;
+        // don't redirect with control keys
+        if (ev.metaKey || ev.altKey || ev.ctrlKey || ev.shiftKey) return undefined;
+
+        // The nearest link around the click target. composedPath() sees through shadow roots, where
+        // ev.target, as seen from the document, is the shadow host.
+        let anchor: Element | undefined;
+        for (const node of ev.composedPath()) {
+            if (node instanceof Element && node.localName === 'a' && (node.hasAttribute('href') || node.hasAttributeNS(XLINK_NS, 'href'))) {
+                anchor = node;
+                break;
+            }
+        }
+        if (!anchor) return undefined;
+
+        const linkTarget = anchor.getAttribute('target');
+        if (linkTarget && linkTarget.toLowerCase() !== '_self') return undefined;
+        if (anchor.hasAttribute('download')) return undefined;
+        if ((anchor.getAttribute('rel') || '').toLowerCase().split(/\s+/).includes('external')) return undefined;
+
+        const rawHref = anchor.getAttribute('href') ?? anchor.getAttributeNS(XLINK_NS, 'href') ?? '';
+        let url: URL;
+        try {
+            url = new URL(rawHref, document.baseURI);
+        } catch {
+            return undefined;
+        }
+        if (url.origin !== window.location.origin) return undefined;
+        // An anchor within the current page: the browser scrolls, nothing to route.
+        if (this.isInPageJump(url, new URL(window.location.href))) return undefined;
+        // Same origin, but not one of ours (a file, a server-rendered page): let the browser load it.
+        if (!this.matchUrl(url)) return undefined;
+
+        return url;
+    }
+
+    protected matchUrl(url: URL): [RouteDefinition, Record<string, unknown>] | undefined {
+        this._register();
+        const [matched] = this.trieRouter.match(url.pathname);
+
+        return matched;
+    }
+
+    protected isSameView(a: URL, b: URL) {
+        return a.pathname === b.pathname && a.search === b.search;
+    }
+
+    protected isInPageJump(url: URL, from: URL) {
+        // `hash` is '' both for no fragment and for an empty one (`#`); only `href` keeps the `#`.
+        const hasFragment = url.hash !== '' || url.href.endsWith('#');
+
+        return hasFragment && this.isSameView(url, from);
+    }
+
+    rebuildRoutes() {
+        this.trieRouter = new TrieRouter();
+        this._routesRegistered = false;
+        this._register();
+    }
+
+    private _routesRegistered = false;
+    private _register() {
+        if (this._routesRegistered || !this.routes) {
+            return;
+        }
+        this._routesRegistered = true;
         for (const route of this.routes) {
             if (route.path) {
                 this.trieRouter.register(route.path, route);
@@ -118,7 +179,7 @@ export abstract class CivRouter extends CivComponent {
             if (targetUrl.origin !== window.location.origin) {
                 throw new Error(`Cannot navigate to a different origin: ${targetUrl.origin}`);
             }
-            const [matchedRoute] = this.trieRouter.match(targetUrl.pathname);
+            const matchedRoute = this.matchUrl(targetUrl);
             if (!matchedRoute) {
                 throw new Error(`No route matched for path: ${targetUrl.pathname}`);
             }
@@ -143,6 +204,9 @@ export abstract class CivRouter extends CivComponent {
             searchParams,
             routeParams,
         };
+        if (targetUrl) {
+            this.currentUrl = targetUrl;
+        }
 
         const renderComp = async (component: ComponentType) => {
             if (isCivComponent(component)) {
@@ -162,7 +226,7 @@ export abstract class CivRouter extends CivComponent {
                 anchor: this.anchor,
                 chosen: this.current!.component.element,
                 rest,
-            }
+            };
             this._setConstruction(task, task);
             this._digestTasks();
 
@@ -196,7 +260,7 @@ export abstract class CivRouter extends CivComponent {
             renderComp,
             loadProcedure,
             previousCurrent,
-        }
+        };
     }
 
     async gotoPath(path: string | URL, options: {
