@@ -140,4 +140,41 @@ describe('TrieRouter', () => {
         assert.deepEqual(r.match('svc.ping'), [['m', { method: 'ping' }]]);
         assert.deepEqual(r.match('.svc.raw.a.b'), [['r', { rest: 'a.b' }]]);
     });
+
+    it('falls back to a top-level catch-all under a known prefix', async () => {
+        const r = new TrieRouter<string>();
+        r.register('/zh', 'zh');
+        r.register('/zh/posts/:slug', 'post');
+        r.register('/::rest', 'rest');
+        await tick();
+        assert.deepEqual(r.match('/zh/nope'), [['rest', { rest: 'zh/nope' }]]);
+        assert.deepEqual(r.match('/zh/posts/a/b'), [['rest', { rest: 'zh/posts/a/b' }]]);
+        assert.deepEqual(r.match('/zh/posts/a'), [['post', { slug: 'a' }]]);
+        assert.deepEqual(r.match('/zh'), [['zh', {}]]);
+    });
+
+    it('backtracks from a static node that holds no route', async () => {
+        const r = new TrieRouter<string>();
+        r.register('/:lang', 'lang');
+        r.register('/posts/:slug', 'post');
+        await tick();
+        assert.deepEqual(r.match('/posts'), [['lang', { lang: 'posts' }]]);
+    });
+
+    it('fills a catch-all with the actual, decoded segments', async () => {
+        const r = new TrieRouter<string>();
+        r.register('/posts/:slug', 'post');
+        r.register('/::rest', 'rest');
+        await tick();
+        assert.deepEqual(r.match('/posts/a%20b/c'), [['rest', { rest: 'posts/a b/c' }]]);
+    });
+
+    it('matches the root route and lets a catch-all take everything else', async () => {
+        const r = new TrieRouter<string>();
+        r.register('/', 'root');
+        r.register('/::rest', 'rest');
+        await tick();
+        assert.deepEqual(r.match('/'), [['root', {}]]);
+        assert.deepEqual(r.match('/x'), [['rest', { rest: 'x' }]]);
+    });
 });
