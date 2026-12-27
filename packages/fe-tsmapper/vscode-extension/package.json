@@ -75,6 +75,20 @@
                 ]
             },
             {
+                "scopeName": "inline.civ-fe.template-tags",
+                "path": "./syntaxes/template-tags.tmLanguage.json",
+                "injectTo": [
+                    "text.html.basic",
+                    "source.ets",
+                    "text.html.derivative",
+                    "text.xml",
+                    "source.ts",
+                    "source.tsx",
+                    "source.js",
+                    "source.js.jsx"
+                ]
+            },
+            {
                 "scopeName": "inline.civ-fe.template-expression",
                 "path": "./syntaxes/template-expression.tmLanguage.json",
                 "injectTo": [

@@ -1,0 +1,25 @@
+{
+    "$comment": "Component tags in templates: a tag whose name a modern browser does not know as an element of its own is scoped as a class, as TSX scopes its components, so it stands apart from the elements around it. Known: the HTML tags for which Chrome's document.createElement gives no HTMLUnknownElement, the SVG tags for which createElementNS gives an interface more specific than SVGElement (both probed in Chrome 159), and the MathML Core elements (Chrome gives every MathML tag a plain MathMLElement, so MathML cannot be probed). Matched case-sensitively, so <Link> is a component and <link> is not. One list serves html``, xhtml`` and svg`` templates, as an HTML template may hold inline <svg> and <math> and an SVG one <foreignObject> HTML. Not inside a `${}` hole, a {{ }} or attribute expression, a string, or a <script>/<style> body, where `<Name` is a type argument or a comparison.",
+    "scopeName": "inline.civ-fe.template-tags",
+    "injectionSelector": "L:text.html -comment -string -(meta.embedded.block.html source) -meta.template.expression -meta.embedded.expression.civ-fe, L:text.xml -comment -string -meta.template.expression -meta.embedded.expression.civ-fe, L:meta.embedded.block.html -comment -string -(meta.embedded.block.html source) -meta.template.expression -meta.embedded.expression.civ-fe, L:meta.embedded.block.xml -comment -string -meta.template.expression -meta.embedded.expression.civ-fe",
+    "patterns": [
+        { "include": "#component-tag" }
+    ],
+    "repository": {
+        "component-tag": {
+            "begin": "(</?)(?!(?:a|abbr|acronym|address|animate|animateMotion|animateTransform|annotation|annotation\\-xml|area|article|aside|audio|b|base|basefont|bdi|bdo|big|blockquote|body|br|button|canvas|caption|center|circle|cite|clipPath|code|col|colgroup|controlledframe|data|datalist|dd|defs|del|desc|details|dfn|dialog|dir|div|dl|dt|ellipse|em|embed|feBlend|feColorMatrix|feComponentTransfer|feComposite|feConvolveMatrix|feDiffuseLighting|feDisplacementMap|feDistantLight|feDropShadow|feFlood|feFuncA|feFuncB|feFuncG|feFuncR|feGaussianBlur|feImage|feMerge|feMergeNode|feMorphology|feOffset|fePointLight|feSpecularLighting|feSpotLight|feTile|feTurbulence|fencedframe|fieldset|figcaption|figure|filter|font|footer|foreignObject|form|frame|frameset|g|geolocation|h1|h2|h3|h4|h5|h6|head|header|hgroup|hr|html|i|iframe|image|img|input|ins|kbd|label|layer|legend|li|line|linearGradient|link|listing|maction|main|map|mark|marker|marquee|mask|math|menu|merror|meta|metadata|meter|mfrac|mi|mmultiscripts|mn|mo|mover|mpadded|mpath|mphantom|mprescripts|mroot|mrow|ms|mspace|msqrt|mstyle|msub|msubsup|msup|mtable|mtd|mtext|mtr|munder|munderover|nav|nobr|noembed|noframes|nolayer|none|noscript|object|ol|optgroup|option|output|p|param|path|pattern|picture|plaintext|polygon|polyline|pre|progress|q|radialGradient|rb|rect|rp|rt|rtc|ruby|s|samp|script|search|section|select|selectedcontent|semantics|set|slot|small|source|span|stop|strike|strong|style|sub|summary|sup|svg|switch|symbol|table|tbody|td|template|text|textPath|textarea|tfoot|th|thead|time|title|tr|track|tspan|tt|u|ul|use|usermedia|var|video|view|wbr|webview|xmp)(?=[\\s/>]|$))([A-Za-z][\\w.$-]*)(?=[\\s/>]|$)",
+            "beginCaptures": {
+                "1": { "name": "punctuation.definition.tag.begin.html" },
+                "2": { "name": "entity.name.tag.html support.class.component.civ-fe" }
+            },
+            "end": "(/?>)",
+            "endCaptures": {
+                "1": { "name": "punctuation.definition.tag.end.html" }
+            },
+            "name": "meta.tag.component.civ-fe",
+            "patterns": [
+                { "include": "text.html.basic#attribute" }
+            ]
+        }
+    }
+}

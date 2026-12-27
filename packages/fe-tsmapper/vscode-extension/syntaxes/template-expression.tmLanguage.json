@@ -1,8 +1,13 @@
 {
+    "$comment": "Template attribute names (see @civkit/fe protocol.ts) are scoped in parts. A sign (* . : :: @ @@ $) is punctuation, as the @ of a TypeScript decorator is, and left to the theme's plain text color. A word prefix (civ:, render:, bind:, on:, ...) is a decorator name, as Python scopes its decorators. A structural attribute's name (for, if, else, ...) is a control keyword. An attribute binding's name (:x, bind:x, attr:x) is an attribute name, as it still names an attribute of the element. An event binding's event (submit in @submit.prevent) is a constant and each trait after it (prevent) a function call. Any other binding's name (a property or reference) is a variable. No scope spans the whole name: a sign inside an attribute-name scope would take the attribute's color. Each rule starts at the whitespace before the name, as the XML grammar's attribute rule does, so this injection wins the tie.",
     "scopeName": "inline.civ-fe.template-expression",
     "injectionSelector": "L:text.html -comment, L:text.xml -comment, L:meta.embedded.block.html -comment, L:meta.embedded.block.xml -comment",
     "patterns": [
         { "include": "#interpolation" },
+        { "include": "#structural-directive" },
+        { "include": "#structural-flag" },
+        { "include": "#attribute-binding" },
+        { "include": "#event-binding" },
         { "include": "#directive-attribute" }
     ],
     "repository": {
@@ -14,15 +19,88 @@
             "contentName": "meta.embedded.expression.civ-fe source.js",
             "patterns": [{ "include": "source.js" }]
         },
-        "directive-attribute": {
-            "comment": "Template attributes (see @civkit/fe protocol.ts): :x ::x .x @x @@x *x $x and the civ:, bind:, attr:, prop:, on:, document-on:, ref:, use:, render: prefixes. Starts at the whitespace before the name, as the XML grammar's attribute rule does, so this injection wins the tie.",
-            "begin": "(?:(?<=\\s)|\\s+)((?:@@|::|[:.@*$]|(?:civ:)?(?:bind|attr|prop|on|document-on|ref|use|render):|civ:)[\\w.:$-]*)\\s*(=)\\s*([\"'])",
+        "structural-directive": {
+            "comment": "Structural template attributes: *if, *for, *else, ... and their render: and civ: spellings. Before #directive-attribute, which would take civ:if as a civ: binding.",
+            "begin": "(?:(?<=\\s)|\\s+)(?:(\\*)|((?:civ:)?render:|civ:(?=(?:for|if|elif|else|html|text|plain|model|bind)(?![\\w.:$-]))))([\\w.:$-]*)\\s*(=)\\s*([\"'])",
             "beginCaptures": {
-                "1": { "name": "entity.other.attribute-name.civ-fe" },
-                "2": { "name": "punctuation.separator.key-value.html" },
-                "3": { "name": "string.quoted.html punctuation.definition.string.begin.html" }
+                "1": { "name": "punctuation.decorator.civ-fe" },
+                "2": { "name": "entity.name.function.decorator.civ-fe" },
+                "3": { "name": "keyword.control.directive.civ-fe" },
+                "4": { "name": "punctuation.separator.key-value.html" },
+                "5": { "name": "string.quoted.html punctuation.definition.string.begin.html" }
             },
-            "end": "\\3",
+            "end": "\\5",
+            "endCaptures": {
+                "0": { "name": "string.quoted.html punctuation.definition.string.end.html" }
+            },
+            "contentName": "meta.embedded.expression.civ-fe source.js",
+            "patterns": [{ "include": "source.js" }]
+        },
+        "structural-flag": {
+            "comment": "A structural template attribute without a value, as *else.",
+            "match": "(?:(?<=\\s)|\\s+)(?:(\\*)|((?:civ:)?render:|civ:))(for|if|elif|else|html|text|plain|model|bind)(?=\\s|/?>|$)",
+            "captures": {
+                "1": { "name": "punctuation.decorator.civ-fe" },
+                "2": { "name": "entity.name.function.decorator.civ-fe" },
+                "3": { "name": "keyword.control.directive.civ-fe" }
+            }
+        },
+        "attribute-binding": {
+            "comment": "An attribute binding: :x, and its bind:, attr: and civ: spellings.",
+            "begin": "(?:(?<=\\s)|\\s+)(?:(:(?!:))|((?:civ:)?(?:bind|attr):))([\\w.:$-]*)\\s*(=)\\s*([\"'])",
+            "beginCaptures": {
+                "1": { "name": "punctuation.decorator.civ-fe" },
+                "2": { "name": "entity.name.function.decorator.civ-fe" },
+                "3": { "name": "entity.other.attribute-name.civ-fe" },
+                "4": { "name": "punctuation.separator.key-value.html" },
+                "5": { "name": "string.quoted.html punctuation.definition.string.begin.html" }
+            },
+            "end": "\\5",
+            "endCaptures": {
+                "0": { "name": "string.quoted.html punctuation.definition.string.end.html" }
+            },
+            "contentName": "meta.embedded.expression.civ-fe source.js",
+            "patterns": [{ "include": "source.js" }]
+        },
+        "event-binding": {
+            "comment": "An event binding: @x @@x, and its on:, document-on: and civ: spellings. Its name is the event and then its traits, each after a dot, as submit.prevent: the event, fixed by the DOM, is a constant; a trait, applied to the event, a function call.",
+            "begin": "(?:(?<=\\s)|\\s+)(?:(@@|@)|((?:civ:)?(?:on|document-on):))([\\w:$-]*)((?:\\.[\\w$-]*)*)\\s*(=)\\s*([\"'])",
+            "beginCaptures": {
+                "1": { "name": "punctuation.decorator.civ-fe" },
+                "2": { "name": "entity.name.function.decorator.civ-fe" },
+                "3": { "name": "variable.other.constant.event.civ-fe" },
+                "4": {
+                    "patterns": [
+                        {
+                            "match": "(\\.)([\\w$-]*)",
+                            "captures": {
+                                "1": { "name": "punctuation.separator.trait.civ-fe" },
+                                "2": { "name": "support.function.trait.civ-fe" }
+                            }
+                        }
+                    ]
+                },
+                "5": { "name": "punctuation.separator.key-value.html" },
+                "6": { "name": "string.quoted.html punctuation.definition.string.begin.html" }
+            },
+            "end": "\\6",
+            "endCaptures": {
+                "0": { "name": "string.quoted.html punctuation.definition.string.end.html" }
+            },
+            "contentName": "meta.embedded.expression.civ-fe source.js",
+            "patterns": [{ "include": "source.js" }]
+        },
+        "directive-attribute": {
+            "comment": "The other binding template attributes: ::x .x $x and the civ:, prop:, ref:, use: prefixes. After #event-binding, which takes @x and on:x.",
+            "begin": "(?:(?<=\\s)|\\s+)(?:(::|[.$])|((?:civ:)?(?:prop|ref|use):|civ:))([\\w.:$-]*)\\s*(=)\\s*([\"'])",
+            "beginCaptures": {
+                "1": { "name": "punctuation.decorator.civ-fe" },
+                "2": { "name": "entity.name.function.decorator.civ-fe" },
+                "3": { "name": "variable.other.binding.civ-fe" },
+                "4": { "name": "punctuation.separator.key-value.html" },
+                "5": { "name": "string.quoted.html punctuation.definition.string.begin.html" }
+            },
+            "end": "\\5",
             "endCaptures": {
                 "0": { "name": "string.quoted.html punctuation.definition.string.end.html" }
             },

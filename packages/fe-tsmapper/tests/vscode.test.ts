@@ -64,6 +64,7 @@ describe('VS Code setup', () => {
             'extension/syntaxes/tagged-template.tmLanguage.json',
             'extension/syntaxes/template-expression.tmLanguage.json',
             'extension/syntaxes/template-holes.tmLanguage.json',
+            'extension/syntaxes/template-tags.tmLanguage.json',
         ]);
         const version = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).version;
         assert.equal(JSON.parse(entries.get('extension/package.json')!.toString('utf8')).version, version);
@@ -159,6 +160,7 @@ describe('template grammars', async () => {
             'inline.civ-fe.tagged-template': path.join(extensionDir, 'syntaxes', 'tagged-template.tmLanguage.json'),
             'inline.civ-fe.template-holes': path.join(extensionDir, 'syntaxes', 'template-holes.tmLanguage.json'),
             'inline.civ-fe.template-expression': path.join(extensionDir, 'syntaxes', 'template-expression.tmLanguage.json'),
+            'inline.civ-fe.template-tags': path.join(extensionDir, 'syntaxes', 'template-tags.tmLanguage.json'),
         };
         const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, 'package.json'), 'utf8'));
         const registry = new vsctm.Registry({
@@ -191,7 +193,8 @@ describe('template grammars', async () => {
         const tokens = await tokenize('source.ts', ['@Template(html<TaskItem>`<li :class="{ done: task.done }" lang="plain">{{ task.title }}</li>`)']);
         assert.match(scopeOf(tokens, 'TaskItem'), /meta\.type\.parameters\.ts/);
         assert.match(scopeOf(tokens, 'li'), /meta\.embedded\.block\.html .*entity\.name\.tag\.html/);
-        assert.match(scopeOf(tokens, ':class'), /entity\.other\.attribute-name\.civ-fe/);
+        assert.match(scopeOf(tokens, ':'), /meta\.tag[\w.-]* punctuation\.decorator\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'class'), /entity\.other\.attribute-name\.civ-fe$/);
         assert.match(scopeOf(tokens, 'done'), /meta\.embedded\.expression\.civ-fe source\.js/);
         assert.match(scopeOf(tokens, 'plain'), /string\.quoted\.double\.html/);
         assert.match(scopeOf(tokens, 'title'), /meta\.embedded\.expression\.civ-fe source\.js .*variable\.other\.property\.js/);
@@ -200,7 +203,9 @@ describe('template grammars', async () => {
     it('highlights xhtml`` and svg`` as XML, every template attribute included', { skip }, async () => {
         const tokens = await tokenize('source.ts', ['const s = svg`<circle *if="r > 0" :cx="x" class="c"/>`;']);
         assert.match(scopeOf(tokens, 'circle'), /meta\.embedded\.block\.xml .*entity\.name\.tag\.localname\.xml/);
-        assert.match(scopeOf(tokens, ':cx'), /entity\.other\.attribute-name\.civ-fe/);
+        assert.match(scopeOf(tokens, '*'), /meta\.tag[\w.-]* punctuation\.decorator\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'if'), /keyword\.control\.directive\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'cx'), /entity\.other\.attribute-name\.civ-fe$/);
         assert.match(scopeOf(tokens, 'x'), /source\.js/);
         assert.match(scopeOf(tokens, 'c'), /string\.quoted\.double\.xml/);
     });
@@ -223,7 +228,72 @@ describe('template grammars', async () => {
         const tokens = await tokenize('source.ets', ['export class A { private n = 1; t = html`<p :title="n">{{ n }}</p>`; }']);
         assert.match(scopeOf(tokens, 'class'), /^source\.ets .*storage\.type\.class\.ts/);
         assert.match(scopeOf(tokens, 'p'), /meta\.embedded\.block\.html .*entity\.name\.tag\.html/);
-        assert.match(scopeOf(tokens, ':title'), /entity\.other\.attribute-name\.civ-fe/);
+        assert.match(scopeOf(tokens, 'title'), /entity\.other\.attribute-name\.civ-fe$/);
+    });
+
+    it('sets structural template attributes apart as keywords, valueless *else included', { skip }, async () => {
+        const tokens = await tokenize('source.ets', ['t = html`<p *for="i of items" civ:if="i" render:elif="j" title="x">a</p><p *else>b</p><p civ:bind:title="t" ::value="v" *else/>`;']);
+        for (const sign of ['*', '::']) {
+            assert.match(scopeOf(tokens, sign), /meta\.tag[\w.-]* punctuation\.decorator\.civ-fe$/);
+        }
+        for (const prefix of ['civ:', 'render:', 'civ:bind:']) {
+            assert.match(scopeOf(tokens, prefix), /meta\.tag[\w.-]* entity\.name\.function\.decorator\.civ-fe$/);
+        }
+        for (const name of ['for', 'if', 'elif', 'else']) {
+            assert.match(scopeOf(tokens, name), /meta\.tag[\w.-]* keyword\.control\.directive\.civ-fe$/);
+        }
+        assert.match(scopeOf(tokens, 'value'), /meta\.tag[\w.-]* variable\.other\.binding\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'items'), /meta\.embedded\.expression\.civ-fe source\.js/);
+        assert.doesNotMatch(scopeOf(tokens, 'title'), /civ-fe/);
+        assert.equal(tokens.filter(([t, s]) => t === 'else' && /keyword\.control\.directive/.test(s)).length, 2);
+    });
+
+    it('scopes component and custom element tags as classes, and nothing in expressions', { skip }, async () => {
+        const tokens = await tokenize('source.ets', ['t = html`<ul><TaskItem *for="t of ts" .task="t" class="row"></TaskItem><x-chip a="b"/>{{ n < Max }}<li>${ f<Gen>() }</li></ul>`;']);
+        assert.match(scopeOf(tokens, 'TaskItem'), /meta\.tag\.component\.civ-fe entity\.name\.tag\.html support\.class\.component\.civ-fe/);
+        assert.equal(tokens.filter(([t, s]) => t === 'TaskItem' && /support\.class\.component\.civ-fe/.test(s)).length, 2);
+        assert.match(scopeOf(tokens, 'x-chip'), /support\.class\.component\.civ-fe/);
+        assert.match(scopeOf(tokens, 'for'), /keyword\.control\.directive\.civ-fe/);
+        assert.match(scopeOf(tokens, '.'), /meta\.tag[\w.-]* punctuation\.decorator\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'task'), /meta\.tag[\w.-]* variable\.other\.binding\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'class'), /entity\.other\.attribute-name\.html/);
+        assert.match(scopeOf(tokens, 'row'), /string\.quoted\.double\.html/);
+        assert.match(scopeOf(tokens, 'li'), /entity\.name\.tag\.html/);
+        assert.doesNotMatch(scopeOf(tokens, 'li'), /component/);
+        for (const name of ['Max', 'Gen']) {
+            assert.doesNotMatch(scopeOf(tokens, name), /component\.civ-fe/);
+        }
+        const svg = await tokenize('source.ts', ['s = svg`<linearGradient id="g"/><foreignObject><div/></foreignObject><icon :size="s"/>`;']);
+        for (const name of ['linearGradient', 'foreignObject', 'div']) {
+            assert.doesNotMatch(scopeOf(svg, name), /component/);
+        }
+        assert.match(scopeOf(svg, 'icon'), /support\.class\.component\.civ-fe/);
+    });
+
+    it('takes every tag a modern browser does not know, as spelled, for a component', { skip }, async () => {
+        const tokens = await tokenize('source.ets', ['t = html`<row></row><Link/><link/><svg><rect/><clipPath/></svg><math><mfrac/></math><center/><blink/><font-face/><keygen/>`;']);
+        for (const name of ['row', 'Link', 'blink', 'font-face', 'keygen']) {
+            assert.match(scopeOf(tokens, name), /support\.class\.component\.civ-fe/);
+        }
+        for (const name of ['link', 'svg', 'rect', 'clipPath', 'math', 'mfrac', 'center']) {
+            assert.doesNotMatch(scopeOf(tokens, name), /component/);
+        }
+    });
+
+    it('scopes an event binding\'s event as a constant and its traits as function calls', { skip }, async () => {
+        const tokens = await tokenize('source.ets', ['t = html`<form @submit.prevent="save()" civ:on:keydown.enter.stop="k()" document-on:resize="r()"></form>`;']);
+        assert.match(scopeOf(tokens, '@'), /meta\.tag[\w.-]* punctuation\.decorator\.civ-fe$/);
+        for (const prefix of ['civ:on:', 'document-on:']) {
+            assert.match(scopeOf(tokens, prefix), /meta\.tag[\w.-]* entity\.name\.function\.decorator\.civ-fe$/);
+        }
+        for (const event of ['submit', 'keydown', 'resize']) {
+            assert.match(scopeOf(tokens, event), /meta\.tag[\w.-]* variable\.other\.constant\.event\.civ-fe$/);
+        }
+        for (const trait of ['prevent', 'enter', 'stop']) {
+            assert.match(scopeOf(tokens, trait), /meta\.tag[\w.-]* support\.function\.trait\.civ-fe$/);
+        }
+        assert.equal(tokens.filter(([t, s]) => t === '.' && /punctuation\.separator\.trait\.civ-fe$/.test(s)).length, 3);
+        assert.match(scopeOf(tokens, 'save'), /meta\.embedded\.expression\.civ-fe source\.js/);
     });
 
     it('declares .ets as a language of its own, not typescript', () => {
@@ -234,9 +304,14 @@ describe('template grammars', async () => {
 
     it('highlights template expressions in .html files', { skip }, async () => {
         const tokens = await tokenize('text.html.basic', ['<p $ref="keep" @@keydown="k($event)" bind:title="t">Hi {{ user.name }}</p>']);
-        for (const name of ['$ref', '@@keydown', 'bind:title']) {
-            assert.match(scopeOf(tokens, name), /entity\.other\.attribute-name\.civ-fe/);
+        // A sign is punctuation and a word prefix a decorator; the name after either a variable, an event, or, in an attribute binding, an attribute name.
+        for (const sign of ['$', '@@']) {
+            assert.match(scopeOf(tokens, sign), /meta\.tag[\w.-]* punctuation\.decorator\.civ-fe$/);
         }
+        assert.match(scopeOf(tokens, 'bind:'), /meta\.tag[\w.-]* entity\.name\.function\.decorator\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'ref'), /meta\.tag[\w.-]* variable\.other\.binding\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'keydown'), /meta\.tag[\w.-]* variable\.other\.constant\.event\.civ-fe$/);
+        assert.match(scopeOf(tokens, 'title'), /entity\.other\.attribute-name\.civ-fe$/);
         assert.match(scopeOf(tokens, '$event'), /source\.js/);
         assert.match(scopeOf(tokens, 'user'), /meta\.embedded\.expression\.civ-fe source\.js/);
     });
