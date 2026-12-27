@@ -38,6 +38,6 @@ export default class AttributeBindings extends CivComponent {
     }
 
     toggleColor() {
-        this.color = this.color === 'green' ? 'blue' : 'green'
+        this.color = this.color === 'green' ? 'blue' : 'green';
     }
 }

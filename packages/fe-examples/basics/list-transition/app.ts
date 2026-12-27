@@ -59,8 +59,8 @@ export default class ListTransition extends CivComponent {
     id = this.items.length;
 
     insert() {
-        const i = Math.round(Math.random() * this.items.length)
-        this.items.splice(i, 0, ++this.id)
+        const i = Math.round(Math.random() * this.items.length);
+        this.items.splice(i, 0, ++this.id);
     }
 
     reset() {
@@ -76,9 +76,9 @@ export default class ListTransition extends CivComponent {
     }
 
     remove(item: number) {
-        const i = this.items.indexOf(item)
+        const i = this.items.indexOf(item);
         if (i > -1) {
-            this.items.splice(i, 1)
+            this.items.splice(i, 1);
         }
     }
 

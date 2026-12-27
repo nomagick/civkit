@@ -76,7 +76,7 @@ export function createTransitionGroup(container: HTMLElement, config: Transition
                     timeout = null;
                 }
                 cctrl.abort();
-            }
+            };
             timeout = setTimeout(hdl, 80);
             elem.addEventListener('transitionend', hdl, { once: true, signal: cctrl.signal });
             elem.addEventListener('transitioncancel', hdl, { once: true, signal: cctrl.signal });

@@ -3,28 +3,28 @@ import { extractForLoopTokens } from "./utils/lang.ts";
 
 
 export const primaryNs = 'civ';
-export const pseudoNamespacePrefix = `${primaryNs}:`
+export const pseudoNamespacePrefix = `${primaryNs}:`;
 export function parseMagicAttr(name: string) {
     if ((name.startsWith(':') && name[1] && name[1] !== ':')) {
-        return name.slice(1)
+        return name.slice(1);
     }
 
     const prefix = `${pseudoNamespacePrefix}bind:`;
     if ((name.startsWith(prefix))) {
-        return name.slice(prefix.length)
+        return name.slice(prefix.length);
     }
 
     const prefix2 = `${pseudoNamespacePrefix}attr:`;
     if ((name.startsWith(prefix2))) {
-        return name.slice(prefix2.length)
+        return name.slice(prefix2.length);
     }
 
     if ((name.startsWith('bind:'))) {
-        return name.slice('bind:'.length)
+        return name.slice('bind:'.length);
     }
 
     if ((name.startsWith('attr:'))) {
-        return name.slice('attr:'.length)
+        return name.slice('attr:'.length);
     }
 
     return undefined;
@@ -41,11 +41,11 @@ export function parseMagicProp(name: string) {
 
     const prefix = `${pseudoNamespacePrefix}prop:`;
     if ((name.startsWith(prefix))) {
-        return name.slice(prefix.length)
+        return name.slice(prefix.length);
     }
 
     if ((name.startsWith('prop:'))) {
-        return name.slice('prop:'.length)
+        return name.slice('prop:'.length);
     }
 
     return undefined;
@@ -63,7 +63,7 @@ export function parseMagicEventHandler(name: string) {
     }
 
     if ((name.startsWith('on:'))) {
-        return name.slice('on:'.length)
+        return name.slice('on:'.length);
     }
 
     return undefined;
@@ -81,7 +81,7 @@ export function parseMagicDocumentEventHandler(name: string) {
     }
 
     if ((name.startsWith('document-on:'))) {
-        return name.slice('document-on:'.length)
+        return name.slice('document-on:'.length);
     }
 
     return undefined;
@@ -97,7 +97,7 @@ export const nsCollection = [
     'ref',
     'use',
     'render',
-]
+];
 
 export const significantFlagClass = '__civ_significant';
 export const subtreeTemplateFlagClass = '__civ_subtree_template';

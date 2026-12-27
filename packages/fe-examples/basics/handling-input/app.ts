@@ -36,10 +36,10 @@ export default class HandlingInput extends CivComponent {
 
     reverseMessage() {
         // Access/mutate the value without any smart-ass api.
-        this.message = this.message.split('').reverse().join('')
+        this.message = this.message.split('').reverse().join('');
     }
 
     notify() {
-        alert('navigation was prevented.')
+        alert('navigation was prevented.');
     }
 }

@@ -43,7 +43,7 @@ const API_URL = `https://api.github.com/repos/nomagick/civ-fe/commits?per_page=3
 `)
 export default class FetchingData extends CivComponent {
 
-    branches = ['main', 'release']
+    branches = ['main', 'release'];
 
     @Reactive
     currentBranch: this['branches'][number] = this.branches[0];
@@ -52,12 +52,12 @@ export default class FetchingData extends CivComponent {
     commits: unknown[] = [];
 
     truncate(v: string) {
-        const newline = v.indexOf('\n')
-        return newline > 0 ? v.slice(0, newline) : v
+        const newline = v.indexOf('\n');
+        return newline > 0 ? v.slice(0, newline) : v;
     }
 
     formatDate(v: string) {
-        return v.replace(/T|Z/g, ' ')
+        return v.replace(/T|Z/g, ' ');
     }
 
     @maxConcurrency(1)

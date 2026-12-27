@@ -222,7 +222,7 @@ export class ReactiveKit<T extends object = any> extends EventEmitter {
                 rk.emit('array-op', origVal, method, ...args);
 
                 return result;
-            }
+            };
 
             Object.defineProperty(mangled, 'name', {
                 value: method,
@@ -232,7 +232,7 @@ export class ReactiveKit<T extends object = any> extends EventEmitter {
             });
 
             return mangled;
-        }
+        };
 
         const arrayOptimizationKit: any = {};
         for (const method of methodsToPatch) {

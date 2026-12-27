@@ -3,7 +3,7 @@ import { CivComponent, Reactive, Template, html, css, ResolveComponents } from '
 type TreeModel = {
     name: string;
     children?: TreeModel[];
-}
+};
 
 @ResolveComponents({
     TreeItem

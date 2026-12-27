@@ -101,7 +101,7 @@ export function setupAttrObserver(this: ReactivityHost & ReactiveAttrMixin) {
                     const v = this.element.getAttribute(attrName);
                     if (observedAttributes.has(attrName) && 'attributeChangedCallback' in this) {
                         // @ts-ignore
-                        Reflect.apply(this.attributeChangedCallback, this, [attrName, x.oldValue, v])
+                        Reflect.apply(this.attributeChangedCallback, this, [attrName, x.oldValue, v]);
                     }
                     if (this[REACTIVE_ATTR_MAPPING][attrName]) {
                         for (const key of this[REACTIVE_ATTR_MAPPING][attrName]) {

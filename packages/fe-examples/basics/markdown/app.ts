@@ -1,5 +1,5 @@
 import { CivComponent, Reactive, Template, css, html, debounce } from '@civkit/fe';
-import { marked } from 'marked'
+import { marked } from 'marked';
 
 @Template(html`
 <div class="editor">
