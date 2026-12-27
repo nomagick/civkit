@@ -283,20 +283,25 @@ function _noop(strings: TemplateStringsArray, ...values: any[]): string {
     return result;
 }
 
-export function html<_Host = unknown>(strings: TemplateStringsArray, ...values: any[]): string {
+/**
+ * Template tags. Their type parameters only inform `@civkit/fe-tsmapper`: `_Host` is the class the
+ * template's expressions resolve against, `_Components` its child components by tag name
+ * (`{ TaskItem: typeof TaskItem }`).
+ */
+export function html<_Host = unknown, _Components = unknown>(strings: TemplateStringsArray, ...values: any[]): string {
     return _noop(strings, ...values);
 }
 
 export const css = _noop;
 
-export function xhtml<_Host = unknown>(strings: TemplateStringsArray, ...values: any[]): TypedString {
+export function xhtml<_Host = unknown, _Components = unknown>(strings: TemplateStringsArray, ...values: any[]): TypedString {
     return {
         value: _noop(strings, ...values),
         type: 'application/xhtml+xml'
     };
 }
 
-export function svg<_Host = unknown>(strings: TemplateStringsArray, ...values: any[]): TypedString {
+export function svg<_Host = unknown, _Components = unknown>(strings: TemplateStringsArray, ...values: any[]): TypedString {
     return {
         value: _noop(strings, ...values),
         type: 'image/svg+xml'

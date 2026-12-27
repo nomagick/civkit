@@ -100,14 +100,17 @@ const CLASS_REF = '__civClass';
  *     class A { @Template(html`<p>{{ name }}</p>`) … }
  *       ->  class A { … static { const __civClass = this; (function (this: InstanceType<typeof __civClass>) { … __s.name … }); } }
  *
- * - A template in a class, decorators included, runs against that class. Its check goes in a
- *   static block at the end of the class body: in the class's own scope, however it is declared
- *   (in a function, as a class expression), and inside the class, so private members are
- *   reachable, as the runtime reaches them.
- * - Otherwise a type argument names the class (html<TaskItem>`...`). The check goes at the end of
- *   the enclosing class body, or of the file, and reaches members by element access.
+ * - A template runs against the class it is decorated on or set to: the class it is written in,
+ *   decorators included, or, for a template held by a variable, the first class whose decorators
+ *   or property initializers name it. Its check goes in a static block at the end of that class's
+ *   body: in the class's own scope, however it is declared (in a function, as a class
+ *   expression), and inside the class, so private members are reachable, as the runtime reaches
+ *   them.
+ * - Otherwise the first type argument names the class (html<TaskItem>`...`). The check goes at
+ *   the end of the enclosing class body, or of the file, and reaches members by element access.
  *
- * Templates with neither are not checked.
+ * Templates with neither are not checked. Tags of child components resolve through the host's
+ * `@ResolveComponents`, and through the second type argument (html<A, { TaskItem: typeof TaskItem }>`...`).
  */
 export class EtsTemplateFile {
     readonly source: EtsSourceFile;
@@ -160,16 +163,24 @@ export class EtsTemplateFile {
 
     protected _checkedTemplates(): CheckedTemplate[] {
         const checked: CheckedTemplate[] = [];
+        // Checks go in a class's body: one that runs, and is complete. The template must come
+        // before its end, so the check maps the template text in file order.
+        const bodyFor = (template: EtsTemplate, cls: EtsClass | undefined) =>
+            cls && !cls.ambient && cls.bodyEnd !== undefined && template.literal.end <= cls.bodyEnd ? cls : undefined;
         for (const template of this.source.templates) {
-            const host = template.host;
-            // Checks go in a class's body: one that runs, and is complete.
-            const within = host && !host.ambient && host.bodyEnd !== undefined ? host : undefined;
+            const host = bodyFor(template, template.host);
             const typeArgument = template.typeArgument && this._textOf(template.typeArgument);
-            if (within && (!typeArgument || typeArgument === within.name)) {
-                checked.push({ template, hostType: `InstanceType<typeof ${CLASS_REF}>`, access: 'property', within, host: within });
+            if (host && (!typeArgument || typeArgument === host.name)) {
+                checked.push({ template, hostType: `InstanceType<typeof ${CLASS_REF}>`, access: 'property', within: host, host });
             } else if (typeArgument) {
                 const named = this.source.classes.filter((cls) => cls.name === typeArgument);
-                checked.push({ template, hostType: typeArgument, access: 'element', within, host: named.length === 1 ? named[0] : undefined });
+                checked.push({
+                    template,
+                    hostType: typeArgument,
+                    access: 'element',
+                    within: bodyFor(template, template.container),
+                    host: named.length === 1 ? named[0] : undefined,
+                });
             }
         }
         checked.sort((a, b) => a.template.literal.start - b.template.literal.start);
@@ -204,7 +215,8 @@ export class EtsTemplateFile {
     /** `;(function (this: Host) { <check> });` */
     protected _writeCheck(out: MappedCodeBuilder, checked: CheckedTemplate) {
         out.append(`;(function (this: ${checked.hostType}) {\n`);
-        const components: ComponentReference[] = (checked.host?.components ?? [])
+        // The type argument's components after the host's, so they take precedence.
+        const components: ComponentReference[] = [...checked.host?.components ?? [], ...checked.template.components]
             .map((entry) => ({ key: entry.key, classRef: this._textOf(entry.value) }));
         const gen = new TemplateCodeGenerator(out, { access: checked.access, components });
         gen.writePrelude(checked.hostType);

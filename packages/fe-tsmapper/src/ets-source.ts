@@ -10,9 +10,13 @@ import {
     isPropertyAccessExpression,
     isPropertyAssignment,
     isPropertyDeclaration,
+    isPropertySignatureDeclaration,
     isShorthandPropertyAssignment,
     isStringLiteral,
     isTaggedTemplateExpression,
+    isTypeLiteralNode,
+    isTypeQueryNode,
+    isVariableDeclaration,
     NodeFlags,
     SyntaxKind,
     type ClassLikeDeclaration,
@@ -22,17 +26,21 @@ import {
     type SourceFile,
     type TaggedTemplateExpression,
     type TemplateLiteralLikeNode,
+    type TypeNode,
 } from 'typescript/ast';
 import { SourceText, type DerivedPart, type SourceRange } from './source-text.ts';
 
 /** Stands in for a `${…}` hole in template text; expressions containing it are not checked. */
 export const HOLE_MARKER = '\ue000';
 
-/** A child component a class resolves by tag name: `@ResolveComponents({ key: value })`, or `static components = { … }`. */
+/**
+ * A child component resolved by tag name: from a class's `@ResolveComponents({ key: value })` or
+ * `static components = { … }`, or from a template's `html<Host, { key: typeof value }>`.
+ */
 export interface EtsComponentEntry {
     /** The key, which the runtime matches against tag names regardless of case. */
     key: string;
-    /** The value expression, the component class. */
+    /** The name of the component class (`TaskItem`, `rows.TaskRow`). */
     value: SourceRange;
 }
 
@@ -45,16 +53,26 @@ export interface EtsClass {
     ambient: boolean;
     /** Offset of the `}` closing the class body; absent while it is missing, as during an edit. */
     bodyEnd?: number;
+    /** Names its decorators and property initializers refer to: the templates set on it, among others. */
+    references: Set<string>;
 }
 
 export interface EtsTemplate {
-    /** The type argument, as in html<TaskItem>`...`. */
+    /** The first type argument, the host, as in html<TaskItem>`...`. */
     typeArgument?: SourceRange;
+    /** Child components from the second type argument, as in html<TaskList, { TaskItem: typeof TaskItem }>`...`. */
+    components: EtsComponentEntry[];
     /** The template literal, backticks included. */
     literal: SourceRange;
     /** The expressions in its `${…}` holes. */
     holes: SourceRange[];
     /** The innermost class whose declaration (decorators included) contains the template. */
+    container?: EtsClass;
+    /**
+     * The class the template is decorated on or set to: for a template held by a variable
+     * (`const tpl = html\`…\``), the first class whose decorators or property initializers name
+     * that variable; otherwise its container.
+     */
     host?: EtsClass;
     /** The template's value as the tag function receives it, holes replaced by {@link HOLE_MARKER}. */
     text: SourceText;
@@ -106,22 +124,35 @@ export class EtsSourceFile {
         readonly tags: ReadonlySet<string>,
     ) { }
 
+    /** Templates held by a variable, by the variable's name. Names are not scoped: the first one declared wins. */
+    protected readonly _bound = new Map<string, EtsTemplate>();
+
     read(parser: TypeScriptParser): this {
         parser.parse({ fileName: this.fileName, text: this.text }, (sourceFile) => this._visit(sourceFile, undefined));
+        for (const [name, template] of this._bound) {
+            template.host = this.classes.find((cls) => cls.references.has(name)) ?? template.host;
+        }
 
         return this;
     }
 
-    protected _visit(node: Node, host: EtsClass | undefined): void {
+    protected _visit(node: Node, container: EtsClass | undefined): void {
+        let template: EtsTemplate | undefined;
         if (isClassDeclaration(node) || isClassExpression(node)) {
-            host = this._readClass(node);
-            this.classes.push(host);
+            container = this._readClass(node);
+            this.classes.push(container);
         } else if (isTaggedTemplateExpression(node)) {
-            this._readTemplate(node, host);
+            template = this._readTemplate(node, container);
         }
         node.forEachChild((child) => {
-            this._visit(child, host);
+            this._visit(child, container);
         });
+        const parent = node.parent;
+        if (template && isVariableDeclaration(parent) && parent.initializer?.pos === node.pos && isIdentifier(parent.name)) {
+            if (!this._bound.has(parent.name.text)) {
+                this._bound.set(parent.name.text, template);
+            }
+        }
     }
 
     protected _readClass(node: ClassLikeDeclaration): EtsClass {
@@ -133,7 +164,36 @@ export class EtsSourceFile {
             components: this._readComponents(node),
             ambient: declared || (node.flags & NodeFlags.Ambient) !== 0,
             bodyEnd: this.text[closingBrace] === '}' ? closingBrace : undefined,
+            references: this._readReferences(node),
         };
+    }
+
+    /** The names a class's decorators and property initializers refer to. */
+    protected _readReferences(node: ClassLikeDeclaration): Set<string> {
+        const names = new Set<string>();
+        const collect = (expr: Node) => {
+            if (isIdentifier(expr)) {
+                names.add(expr.text);
+            } else if (isPropertyAccessExpression(expr)) {
+                collect(expr.expression);
+            } else if (isPropertyAssignment(expr)) {
+                collect(expr.initializer);
+            } else if (!isClassExpression(expr)) {
+                expr.forEachChild(collect);
+            }
+        };
+        for (const modifier of node.modifiers ?? []) {
+            if (isDecorator(modifier)) {
+                collect(modifier.expression);
+            }
+        }
+        for (const member of node.members) {
+            if (isPropertyDeclaration(member) && member.initializer) {
+                collect(member.initializer);
+            }
+        }
+
+        return names;
     }
 
     /** Entries of `@ResolveComponents({ … })` decorators and of a `static components = { … }` initializer. */
@@ -184,9 +244,29 @@ export class EtsSourceFile {
         return entries;
     }
 
-    protected _readTemplate(node: TaggedTemplateExpression, host: EtsClass | undefined) {
+    /** `{ TaskItem: typeof TaskItem; 'task-row': typeof rows.TaskRow }`; other members are skipped. */
+    protected _readComponentType(type: TypeNode | undefined): EtsComponentEntry[] {
+        if (!type || !isTypeLiteralNode(type)) {
+            return [];
+        }
+        const entries: EtsComponentEntry[] = [];
+        for (const member of type.members) {
+            if (!isPropertySignatureDeclaration(member) || !member.type || !isTypeQueryNode(member.type)) {
+                continue;
+            }
+            const name = member.name;
+            if (isIdentifier(name) || isStringLiteral(name) || isNoSubstitutionTemplateLiteral(name)) {
+                const exprName = member.type.exprName;
+                entries.push({ key: name.text, value: { start: exprName.getStart(), end: exprName.end } });
+            }
+        }
+
+        return entries;
+    }
+
+    protected _readTemplate(node: TaggedTemplateExpression, container: EtsClass | undefined): EtsTemplate | undefined {
         if (!isIdentifier(node.tag) || !this.tags.has(node.tag.text)) {
-            return;
+            return undefined;
         }
         const typeArg = node.typeArguments?.[0];
         const parts: LiteralPart[] = [];
@@ -202,13 +282,18 @@ export class EtsSourceFile {
             }
         }
 
-        this.templates.push({
+        const read: EtsTemplate = {
             typeArgument: typeArg ? { start: typeArg.getStart(), end: typeArg.end } : undefined,
+            components: this._readComponentType(node.typeArguments?.[1]),
             literal: { start: template.getStart(), end: template.end },
             holes,
-            host,
+            container,
+            host: container,
             text: this._cook(parts),
-        });
+        };
+        this.templates.push(read);
+
+        return read;
     }
 
     /** A literal part's content: after its opening `` ` `` or `}`, before its closing `` ` `` or `${`. */

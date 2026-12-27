@@ -151,7 +151,15 @@ describe('language service features through the mapper', () => {
 
     it('goes from a child component tag in an .ets template to the component class', async () => {
         const decl = client.position('src/task-item.ets', 'TaskItem extends');
-        for (const at of [client.inside('src/task-board.ets', 'TaskItem *for'), client.inside('src/task-board.ets', 'TaskItem>')]) {
+        const tags = [
+            // Through the class the template is decorated on, and its @ResolveComponents.
+            client.inside('src/task-board.ets', 'TaskItem *for'),
+            client.inside('src/task-board.ets', 'TaskItem>'),
+            // Through the second type argument.
+            client.inside('src/task-board.ets', 'Row .task'),
+            client.inside('src/task-board.ets', 'Row>'),
+        ];
+        for (const at of tags) {
             const result = await client.request('textDocument/definition', { textDocument: { uri: client.uri('src/task-board.ets') }, position: at });
             const locations = (Array.isArray(result) ? result : [result]).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
             assert.deepEqual(locations, [`task-item.ets@${decl.line}:${decl.character}`]);

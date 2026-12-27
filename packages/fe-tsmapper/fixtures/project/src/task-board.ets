@@ -1,12 +1,16 @@
 import { CivComponent, html, ResolveComponents, Template } from '@civkit/fe';
 import { TaskItem, type Task } from './task-item.ets';
 
-@ResolveComponents({ TaskItem })
-@Template(html`
+const boardTemplate = html`
     <ul class="board">
         <TaskItem *for="task of tasks" .task="task"></TaskItem>
     </ul>
-`)
+`;
+
+@ResolveComponents({ TaskItem })
+@Template(boardTemplate)
 export class TaskBoard extends CivComponent {
-    tasks: Task[] = [];
+    private tasks: Task[] = [];
 }
+
+export const firstRow = html<TaskBoard, { Row: typeof TaskItem }>`<Row .task="tasks[0]"></Row>`;

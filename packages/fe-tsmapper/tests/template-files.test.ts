@@ -222,4 +222,60 @@ describe('EtsTemplateFile', () => {
         const text = transform(content).text;
         assert.equal(text.match(/\(null! as typeof Extra\);/g)?.length, 2, text);
     });
+
+    it('checks a template held by a variable against the first class it is decorated on or set to', () => {
+        const content = [
+            "import { html, Template, CivComponent } from '@civkit/fe';",
+            'const tpl = html`<p>{{ secret }}</p>`;',
+            'const field = html`<p>{{ other }}</p>`;',
+            '@Template(tpl)',
+            'export class A extends CivComponent {',
+            '    private secret = 1;',
+            '}',
+            'export class B extends CivComponent {',
+            '    static template = tpl;',
+            '    template = field;',
+            '    other = 2;',
+            '}',
+            '',
+        ].join('\n');
+        const result = transform(content);
+        const text = result.text;
+        // Each check goes in its own class's static block, with property access.
+        const aEnd = text.indexOf('}\nexport class B');
+        const secretAt = text.indexOf('__s.secret');
+        assert.ok(secretAt >= 0 && secretAt < aEnd, text);
+        assert.ok(text.indexOf('__s.other') > aEnd, text);
+        assert.equal(text.match(/__s\.secret/g)?.length, 1, text);
+        assert.equal(originalOffsetOf(result, secretAt + '__s.'.length), offsetOf(content, 'secret }}'));
+    });
+
+    it('leaves a variable-held template alone when its class comes before it', () => {
+        const content = [
+            "import { html, CivComponent } from '@civkit/fe';",
+            'export class A extends CivComponent {',
+            '    template = tpl;',
+            '}',
+            'const tpl = html`<p>{{ late }}</p>`;',
+            '',
+        ].join('\n');
+        assert.ok(!transform(content).text.includes('__s.late'));
+    });
+
+    it('resolves child component tags through the second type argument, ahead of the host components', () => {
+        const content = [
+            "import { html, CivComponent, ResolveComponents } from '@civkit/fe';",
+            "import * as rows from './rows.ets';",
+            '@ResolveComponents({ Item: Other })',
+            'export class A extends CivComponent { }',
+            'class TaskItem extends CivComponent { }',
+            'class Other extends CivComponent { }',
+            "export const tpl = html<A, { Item: typeof TaskItem; 'task-row': typeof rows.TaskRow; bad: string }>`<item></item><task-row></task-row><bad></bad>`;",
+            '',
+        ].join('\n');
+        const text = transform(content).text;
+        assert.equal(text.match(/\(null! as typeof TaskItem\);/g)?.length, 2, text);
+        assert.equal(text.match(/\(null! as typeof rows\.TaskRow\);/g)?.length, 2, text);
+        assert.equal(text.match(/null! as typeof/g)?.length, 4, text);
+    });
 });

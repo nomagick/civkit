@@ -15,7 +15,7 @@ Templates stay plain strings at runtime; nothing about them changes. For type-ch
 
 Names resolve the way the runtime resolves them: template locals first (loop variables, `$event`, `$element`), then the component, then globals.
 
-In `.ets` files, the tag of a child component (`<TaskItem>`, `</TaskItem>`) leads to its class: go to definition, hover and find references. The mapper reads the component's own `@ResolveComponents({ … })` decorators and `static components = { … }` initializer, keys matched to tag names regardless of case, as the runtime matches them. It follows entries whose value names a class (`TaskItem`, `'task-row': rows.TaskRow`); spreads, computed keys and inherited components are not followed.
+In `.ets` files, the tag of a child component (`<TaskItem>`, `</TaskItem>`) leads to its class: go to definition, hover and find references. Tags resolve through the host class's own `@ResolveComponents({ … })` decorators and `static components = { … }` initializer, and through the template's second type argument, which takes precedence: `html<TaskList, { TaskItem: typeof TaskItem }>\`…\``. Keys match tag names regardless of case, as the runtime matches them. Only entries whose value names a class are followed (`TaskItem`, `'task-row': rows.TaskRow`, `typeof rows.TaskRow`). Spreads, computed keys and inherited components are not.
 
 ## Files it handles
 
@@ -28,7 +28,11 @@ In `.ets` files, the tag of a child component (`<TaskItem>`, `</TaskItem>`) lead
 
   Importers see the file's default export as `string`. Loading it at runtime is your bundler's job, for example with a raw or text loader.
 
-- **`.ets`.** TypeScript whose `html`, `xhtml` and `svg` tagged templates are checked. A template is checked against the class it is written in, decorators included, as in `@Template(html\`…\`)` or `template = html\`…\``. Elsewhere, name the class with a type argument: `html<TaskItem>\`…\``.
+- **`.ets`.** TypeScript whose `html`, `xhtml` and `svg` tagged templates are checked. A template is checked against the class it is decorated on or set to:
+  - the class it is written in, decorators included, as in `@Template(html\`…\`)` or `template = html\`…\``;
+  - for a template held by a variable (`const tpl = html\`…\``), the first class whose decorators or property initializers name that variable, as in `@Template(tpl)` or `static template = tpl`. The template must come before the end of that class. Variable names are matched by name, without scoping.
+
+  Elsewhere, name the class with the first type argument, `html<TaskItem>\`…\``. The optional second type argument lists child components by tag name (see above).
 
   TypeScript emits declarations for `.ets` files but no JavaScript: `civ-fe-ets` emits it (see below), or have your bundler compile `.ets` as TypeScript.
 
