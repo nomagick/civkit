@@ -32,7 +32,8 @@
         "./async-service": "./build/lib/async-service.js",
         "./coercible": "./build/lib/coercible.js",
         "./coercible-utils": "./build/lib/coercible-utils.js",
-        "./logger": "./build/lib/logger.js"
+        "./logger": "./build/lib/logger.js",
+        "./property-injector": "./build/lib/property-injector.js"
     },
     "scripts": {
         "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"

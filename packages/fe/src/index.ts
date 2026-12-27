@@ -18,6 +18,7 @@ export * from "./lib/async-service.ts";
 export * from "./lib/coercible.ts";
 export * from "./lib/coercible-utils.ts";
 export * from "./lib/logger.ts";
+export * from "./lib/property-injector.ts";
 export * from "./lib/throttle.ts";
 export * from "./civ-router.ts";
 export { resolveScope } from "./utils/scope.ts";
