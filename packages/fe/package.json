@@ -28,7 +28,10 @@
         "./protocol": "./build/protocol.js",
         "./dom-template": "./build/lib/dom-template.js",
         "./dom": "./build/dom.js",
-        "./error": "./build/error.js"
+        "./error": "./build/error.js",
+        "./async-service": "./build/lib/async-service.js",
+        "./coercible": "./build/lib/coercible.js",
+        "./coercible-utils": "./build/lib/coercible-utils.js"
     },
     "scripts": {
         "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"
@@ -36,6 +39,9 @@
     "devDependencies": {
         "@types/jsdom": "^20.0.1",
         "jsdom": "^20.0.3"
+    },
+    "peerDependencies": {
+        "reflect-metadata": "^0.2.2"
     },
     "engines": {
         "node": "^20.19.0 || >=22.12.0"
