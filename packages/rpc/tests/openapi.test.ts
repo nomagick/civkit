@@ -88,6 +88,19 @@ class Host extends RPCHost {
     multiUpload(@Param('name') name: string) {
         return name;
     }
+
+    @Method({
+        name: 'item.read',
+        openapi: {
+            transformOperation: (op, ctx) => {
+                op.parameters = op.parameters.filter((x) => x.in !== 'query');
+                op['x-hooked'] = `${ctx.method} ${ctx.path} ${ctx.rpcOptions.name}`;
+            },
+        },
+    })
+    read(@Param('id') id: string, @Param('verbose') verbose: boolean) {
+        return { id, verbose };
+    }
 }
 
 function findSchema(doc: any, prefix: string) {
@@ -292,6 +305,28 @@ describe('OpenAPIManager.createOpenAPIObject', () => {
         const search = doc.paths['/rpc/item.search'].post.requestBody;
         assert.match(search.content['application/json'].schema.allOf[0].$ref, /^#\/components\/schemas\/Dto<Query/);
         assert.deepEqual(Object.keys(search.content['application/x-www-form-urlencoded'].schema.properties), ['q', 'limit']);
+    });
+
+    it('lets operationHook adjust each final operation object', () => {
+        const m = new OpenAPIManager();
+        m.document('/item/{id}', ['GET', 'POST'], conf('item.read'), { style: 'http' });
+        const doc = m.createOpenAPIObject('http://127.0.0.1/api', {}, IntegrityEnvelope);
+        for (const [method, op] of Object.entries<any>(doc.paths['/item/{id}'])) {
+            assert.equal(op['x-hooked'], `${method} /item/{id} item.read`);
+            assert.deepEqual(op.parameters.map((x: any) => [x.name, x.in]), [['id', 'path']]);
+            assert.equal(op.parameters[0].schema.type, 'string');
+            assert.equal(op.transformOperation, undefined);
+        }
+        const body = doc.paths['/item/{id}'].post.requestBody;
+        assert.deepEqual(Object.keys(body.content['application/x-www-form-urlencoded'].schema.properties), ['id', 'verbose']);
+    });
+
+    it('takes the operation object returned by operationHook', () => {
+        const m = new OpenAPIManager();
+        const replacement = { tags: ['replaced'], parameters: [], responses: { 204: { description: 'No Content' } } };
+        m.document('/rpc/item.upload', 'POST', { ...conf('item.upload'), openapi: { transformOperation: () => replacement } }, { style: 'rpc' });
+        const doc = m.createOpenAPIObject('http://127.0.0.1/api', {}, IntegrityEnvelope);
+        assert.deepEqual(doc.paths['/rpc/item.upload'].post, replacement);
     });
 
     it('supports a custom request body content type', () => {

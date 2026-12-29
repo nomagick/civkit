@@ -15,7 +15,7 @@ import {
 import {
     chainEntriesSimple as chainEntries, htmlEscape, isConstructor, isPrimitiveType
 } from '@civkit/core/utils';
-import { PICK_RPC_PARAM_DECORATION_META_KEY, InternalRPCOptions } from './registry';
+import { PICK_RPC_PARAM_DECORATION_META_KEY, InternalRPCOptions, OpenAPIOperationObject } from './registry';
 import { extractTransferProtocolMeta, RawBuffer, RawString, TransferProtocolMetadata } from './meta';
 import { RPCEnvelope } from './base';
 
@@ -41,6 +41,8 @@ function describeTypes(inputTypes: Function | Function[], joinText = '|') {
         return describeType(x);
     }).join(joinText);
 }
+
+export type OpenAPIOperationHook = NonNullable<NonNullable<InternalRPCOptions['openapi']>['transformOperation']>;
 
 export class OpenAPIManager {
 
@@ -88,6 +90,7 @@ export class OpenAPIManager {
             'response',
             'request',
             'requestBodyContentType',
+            'transformOperation',
         ],
         incompatibleProp: [
             'incompatibles',
@@ -1470,13 +1473,18 @@ export class OpenAPIManager {
                 };
             }
 
-            const obj = {
+            let obj: OpenAPIOperationObject = {
                 ...operationObject,
                 parameters: Object.entries<object>(operationObject.parameters)
                     .map(([k, v]) => ({ name: k, ...v }))
             };
             if (['get', 'delete', 'head', 'options'].includes(lowerMethod)) {
                 delete obj.requestBody;
+            }
+
+            const operationHook: OpenAPIOperationHook | undefined = (rpcOptions.openapi || rpcOptions.ext?.openapi)?.transformOperation;
+            if (typeof operationHook === 'function') {
+                obj = operationHook(obj, { path, method: lowerMethod, rpcOptions, meta: additionalMeta }) ?? obj;
             }
 
             paths[path][lowerMethod] = obj;

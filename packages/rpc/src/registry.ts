@@ -32,6 +32,54 @@ export function getParamNames(func: Function): string[] {
     return result;
 }
 
+export type OpenAPISchemaObject = { [k: string]: any; };
+
+export interface OpenAPIParameterObject {
+    name: string;
+    in: 'query' | 'header' | 'path' | 'cookie';
+    description?: string;
+    required?: boolean;
+    deprecated?: boolean;
+    schema?: OpenAPISchemaObject;
+    [k: string]: any;
+}
+
+export interface OpenAPIMediaTypeObject {
+    schema?: OpenAPISchemaObject;
+    [k: string]: any;
+}
+
+export interface OpenAPIRequestBodyObject {
+    content: { [contentType: string]: OpenAPIMediaTypeObject; };
+    description?: string;
+    required?: boolean;
+    [k: string]: any;
+}
+
+export interface OpenAPIHeaderObject {
+    description?: string;
+    schema?: OpenAPISchemaObject;
+    [k: string]: any;
+}
+
+export interface OpenAPIResponseObject {
+    description: string;
+    content?: { [contentType: string]: OpenAPIMediaTypeObject; };
+    headers?: { [name: string]: OpenAPIHeaderObject; };
+    [k: string]: any;
+}
+
+export interface OpenAPIOperationObject {
+    tags: string[];
+    summary?: string;
+    description?: string;
+    deprecated?: boolean;
+    parameters: OpenAPIParameterObject[];
+    requestBody?: OpenAPIRequestBodyObject;
+    responses: { [statusCode: string]: OpenAPIResponseObject; };
+    [k: string]: any;
+}
+
 export interface RPCOptions {
     name: string | string[];
     returnType?: Function | Function[];
@@ -44,7 +92,18 @@ export interface RPCOptions {
     tags?: string[];
     throws?: Function | Function[];
     ext?: { [k: string]: any; };
-    openapi?: { [k: string]: any; };
+    openapi?: {
+        transformOperation?: (
+            operation: OpenAPIOperationObject,
+            context: {
+                path: string;
+                method: string;
+                rpcOptions: InternalRPCOptions;
+                meta: { [k: string]: any; };
+            }
+        ) => OpenAPIOperationObject | void;
+        [k: string]: any;
+    };
     proto?: {
         http?: {
             action?: string | string[];
