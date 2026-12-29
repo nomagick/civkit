@@ -5,6 +5,8 @@ export * from "./lib/attr.ts";
 export * from "./lib/dom-template.ts";
 export * from "./lib/event-emitter.ts";
 export * from "./lib/history.ts";
+export * from "./lib/head.ts";
+export * from "./lib/scroll-restoration.ts";
 export * from "./lib/reactive-kit.ts";
 export * from "./lib/reactive.ts";
 export * from "./lib/reactive-storage.ts";

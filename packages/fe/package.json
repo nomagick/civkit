@@ -36,6 +36,8 @@
         "./property-injector": "./build/lib/property-injector.js",
         "./errors": "./build/lib/errors.js",
         "./history": "./build/lib/history.js",
+        "./head": "./build/lib/head.js",
+        "./scroll-restoration": "./build/lib/scroll-restoration.js",
         "./route-registry": "./build/lib/route-registry.js",
         "./civ-registry-router": "./build/civ-registry-router.js"
     },
