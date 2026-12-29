@@ -6,6 +6,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { CivComponent, html, Reactive, Template } from '@civkit/fe';
+import { detachEventName } from '@civkit/fe/protocol';
 
 describe('CivComponent Integration', () => {
     describe('basic instantiation', () => {
@@ -99,6 +100,17 @@ describe('CivComponent Integration', () => {
     });
 
     describe('conditional groups', () => {
+        /**
+         * Waits until `instance` has rendered: its tasks are digested on the next tick, and built on the frame after.
+         * Each round waits the same way, queued behind the component's own tick and frame, and rounds go on while a
+         * construction left more work queued. A fixed timeout could run out before a busy event loop got through it.
+         */
+        async function settle(instance: CivComponent) {
+            const internals = instance as unknown as { _pendingConstructions: Map<unknown, unknown>; _nextFrameRecept?: unknown; };
+            do {
+                await new Promise<void>((resolve) => setImmediate(() => requestAnimationFrame(() => resolve())));
+            } while (internals._pendingConstructions.size || internals._nextFrameRecept);
+        }
         /** Renders a component whose template is `tpl`, with a reactive `count`. */
         async function render(tpl: string, count: number) {
             class Conditional extends CivComponent {
@@ -110,7 +122,7 @@ describe('CivComponent Integration', () => {
             document.body.append(host);
             const instance = new Conditional();
             instance.replaceElement(host);
-            await new Promise((resolve) => setTimeout(resolve, 10));
+            await settle(instance);
 
             return {
                 instance,
@@ -134,10 +146,45 @@ describe('CivComponent Integration', () => {
             assert.strictEqual((await render('<div><p *if="false">a</p><p *elif="">b</p></div>', 0)).text(), '');
         });
 
+        it('switches branches while the component is not in the document yet', async () => {
+            class Detached extends CivComponent {
+                count = 2;
+            }
+            Reactive(Detached.prototype, 'count');
+            Template(html([IF_ELIF_ELSE] as unknown as TemplateStringsArray))(Detached);
+            const instance = new Detached();
+            const text = () => (instance.element.shadowRoot ?? instance.element).textContent?.trim();
+            await settle(instance);
+            assert.strictEqual(instance.element.isConnected, false);
+            assert.strictEqual(text(), 'many');
+
+            const detached: EventTarget[] = [];
+            instance.element.shadowRoot?.addEventListener(detachEventName, (e) => detached.push(e.target!));
+            instance.element.addEventListener(detachEventName, (e) => detached.push(e.target!));
+
+            instance.count = 0;
+            await settle(instance);
+            assert.strictEqual(text(), 'none');
+            // Never attached, so not notified of leaving either.
+            assert.deepStrictEqual(detached, []);
+        });
+
+        it('notifies a branch of its leaving once the component is in the document', async () => {
+            const { instance, text } = await render(IF_ELIF_ELSE, 2);
+            const root = instance.element.shadowRoot ?? instance.element;
+            const detached: string[] = [];
+            root.addEventListener(detachEventName, (e) => detached.push((e.target as Element).textContent!));
+
+            (instance as unknown as { count: number; }).count = 0;
+            await settle(instance);
+            assert.strictEqual(text(), 'none');
+            assert.deepStrictEqual(detached, ['many']);
+        });
+
         it('switches branches when the state changes', async () => {
             const { instance, text } = await render(IF_ELIF_ELSE, 2);
             (instance as unknown as { count: number; }).count = 0;
-            await new Promise((resolve) => setTimeout(resolve, 10));
+            await settle(instance);
             assert.strictEqual(text(), 'none');
         });
     });

@@ -7,7 +7,7 @@ const REACTIVE_TEMPLATE_SOURCE = Symbol('REACTIVE_TEMPLATE_SOURCE');
 export const REACTIVE_TEMPLATE_DOM = Symbol('REACTIVE_TEMPLATE_DOM');
 export const REACTIVE_TEMPLATE_SHEET = Symbol('REACTIVE_TEMPLATE_SHEET');
 export interface ReactiveTemplateMixin {
-    new(...args: unknown[]): unknown;
+    new(...args: any[]): unknown;
     [REACTIVE_TEMPLATE_IDENTIFIER]?: string;
     [REACTIVE_TEMPLATE_DOM]?: {
         document: Document,

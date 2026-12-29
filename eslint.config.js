@@ -25,7 +25,9 @@ module.exports = defineConfig([
                 ignoreRestSiblings: true,
                 caughtErrorsIgnorePattern: '^_',
                 argsIgnorePattern: '^_',
+                varsIgnorePattern: '^_',
             }],
+            '@typescript-eslint/ban-ts-comment': 'off',
             '@typescript-eslint/no-non-null-assertion': 'off',
             '@typescript-eslint/no-explicit-any': 'off',
             // Successors of ban-types, which was off.
@@ -44,5 +46,11 @@ module.exports = defineConfig([
             'no-useless-assignment': 'off',
             '@typescript-eslint/no-unused-expressions': 'off',
         },
+    },
+    {
+        // This file is CommonJS: the former env.node gave it require/module.
+        files: ['eslint.config.js'],
+        languageOptions: { sourceType: 'commonjs' },
+        rules: { '@typescript-eslint/no-var-requires': 'off' },
     },
 ]);

@@ -157,7 +157,8 @@ export class CivComponent extends EventTarget {
                 }
                 this._setupReactivity();
                 Reflect.apply(activateReactivity, this, []);
-                this._digestTasks();
+                // Not at once, even in a view transition: the subclass has yet to set its own fields.
+                this.__digestTasksOnNextTick();
                 const abortCtl = new AbortController();
                 this._revokers.add(abortCtl);
                 this._signal = abortCtl.signal;
@@ -193,6 +194,7 @@ export class CivComponent extends EventTarget {
         this._activateTemplate(constructor.mode);
         if (this.__element) {
             elementToComponentMap.set(this.__element, this);
+            this.__element.classList.add(componentFlagClass);
             if ('observedAttributes' in this.constructor) {
                 // @ts-ignore
                 setupAttrObserver.call(this);
@@ -200,7 +202,8 @@ export class CivComponent extends EventTarget {
         }
         this._setupReactivity();
         Reflect.apply(activateReactivity, this, []);
-        this._digestTasks();
+        // Not at once, even in a view transition: the subclass has yet to set its own fields.
+        this.__digestTasksOnNextTick();
         const abortCtl = new AbortController();
         this._revokers.add(abortCtl);
         this._signal = abortCtl.signal;
@@ -315,7 +318,8 @@ export class CivComponent extends EventTarget {
     watch<T extends keyof this>(prop: T, cb: (newVal: this[T], oldVal: this[T]) => void, opts?: WatcherOpts): void;
     watch<P extends object, T extends keyof P>(prop: T, ref: P, cb: (newVal: P[T], oldVal: P[T]) => void, opts?: WatcherOpts): void;
     watch() {
-        let prop: string = arguments[0];
+        const prop: string = arguments[0];
+        // eslint-disable-next-line @typescript-eslint/no-this-alias
         let ref: object = this;
         let cb;
         let opts: WatcherOpts = {};
@@ -412,7 +416,7 @@ export class CivComponent extends EventTarget {
             if (!(elem instanceof Element)) {
                 return NodeFilter.FILTER_SKIP;
             }
-            if (!elem.attributes.length) {
+            if (!elem.attributes.length && !Reflect.get(constructor.components, elem.tagName.toUpperCase())) {
                 return NodeFilter.FILTER_SKIP;
             }
 
@@ -518,7 +522,7 @@ export class CivComponent extends EventTarget {
             for (const attr of magicAttrs) {
                 elem.removeAttributeNode(attr);
             }
-            if (elemTraits.length) {
+            if (elemTraits.length || elem.classList.contains(componentFlagClass)) {
                 elem.classList.add(significantFlagClass);
                 elemTraitsMap.set(elem, elemTraits);
             }
@@ -1739,8 +1743,12 @@ export class CivComponent extends EventTarget {
                     }
                     case DomConstructionTaskType.DETACH: {
                         const sub = con.sub;
+                        if (!sub.parentNode) {
+                            continue;
+                        }
                         if (!sub.isConnected) {
-                            break;
+                            sub.parentNode.removeChild(sub);
+                            continue;
                         }
                         const rm = detachRoutine.call(this, sub, con.dispose);
                         if (!rm) {
@@ -1749,7 +1757,7 @@ export class CivComponent extends EventTarget {
                         if (sub instanceof Element) {
                             sub.remove();
                         } else {
-                            sub.parentNode?.removeChild(sub);
+                            sub.parentNode.removeChild(sub);
                         }
                         break;
                     }
@@ -1875,7 +1883,11 @@ export class CivComponent extends EventTarget {
                             }
                         }
                         for (const el of con.rest) {
+                            if (!el.parentNode) {
+                                continue;
+                            }
                             if (!el.isConnected) {
+                                el.parentNode.removeChild(el);
                                 continue;
                             }
                             const rm = detachRoutine.call(this, el);
@@ -1885,7 +1897,7 @@ export class CivComponent extends EventTarget {
                             if (el instanceof Element) {
                                 el.remove();
                             } else {
-                                el.parentNode?.removeChild(el);
+                                el.parentNode.removeChild(el);
                             }
                         }
                         break;
@@ -1898,8 +1910,23 @@ export class CivComponent extends EventTarget {
         this._pendingConstructions.clear();
     }
 
-    @perNextTick
     protected _digestTasks() {
+        // During a view transition the browser runs no frames, and its update must leave the page changed: no waiting.
+        if (document.activeViewTransition) {
+            this.flush();
+
+            return;
+        }
+        this.__digestTasksOnNextTick();
+    }
+
+    @perNextTick
+    private __digestTasksOnNextTick() {
+        if (document.activeViewTransition) {
+            this.flush();
+
+            return;
+        }
         this.__digestMaintenanceTasks();
         if (this._nextFrameRecept || !this._pendingConstructions.size) {
             return;
@@ -1908,6 +1935,15 @@ export class CivComponent extends EventTarget {
             this.__digestConstructionTasks();
             delete this._nextFrameRecept;
         });
+    }
+
+    flush() {
+        if (this._nextFrameRecept) {
+            cancelAnimationFrame(this._nextFrameRecept);
+            delete this._nextFrameRecept;
+        }
+        this.__digestMaintenanceTasks();
+        this.__digestConstructionTasks();
     }
 
     protected _setupReactivity() {
@@ -2198,7 +2234,8 @@ export function Foreign<T extends CivComponent>(target: T, key: string, _descrip
 }
 
 export function ResolveComponents(mappings: Record<string, typeof CivComponent>) {
-    return function (target: typeof CivComponent) {
+    // Any component class, whatever its constructor takes (e.g. a route's input).
+    return function (target: (new (...args: any[]) => CivComponent) & Pick<typeof CivComponent, 'components'>) {
         if (typeof target !== 'function') {
             throw new TypeError("ResolveComponents decorator is intended for class constructors, not for class instances.");
         }

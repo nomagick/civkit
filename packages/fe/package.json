@@ -33,7 +33,11 @@
         "./coercible": "./build/lib/coercible.js",
         "./coercible-utils": "./build/lib/coercible-utils.js",
         "./logger": "./build/lib/logger.js",
-        "./property-injector": "./build/lib/property-injector.js"
+        "./property-injector": "./build/lib/property-injector.js",
+        "./errors": "./build/lib/errors.js",
+        "./history": "./build/lib/history.js",
+        "./route-registry": "./build/lib/route-registry.js",
+        "./civ-registry-router": "./build/civ-registry-router.js"
     },
     "scripts": {
         "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"
