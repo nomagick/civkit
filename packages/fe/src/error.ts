@@ -6,6 +6,8 @@ const DomConstructionTaskTypes = new Set<any>(Object.values(DomConstructionTaskT
 export class CivFeError extends Error {
 
     task?: DomMaintenanceTask | DomConstructionTask;
+    /** What a template expression that threw read before, for its task to run again when that changes. */
+    vecs?: [object, string][];
 
     static from(error: unknown, task?: DomMaintenanceTask | DomConstructionTask): CivFeError {
         if (error instanceof CivFeError) {

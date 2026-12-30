@@ -1019,6 +1019,7 @@ export class CivComponent extends EventTarget {
         } catch (error) {
             const err = CivFeError.from(error);
             err.message = `[TPL expr: ${expr}] ${err.message}`;
+            err.vecs = vecs;
             // @ts-ignore
             if (Error.captureStackTrace) {
                 // @ts-ignore
@@ -1066,6 +1067,7 @@ export class CivComponent extends EventTarget {
         } catch (error) {
             const err = CivFeError.from(error);
             err.message = `[TPL expr: ${expr}] ${err.message}`;
+            err.vecs = vecs;
             // @ts-ignore
             if (Error.captureStackTrace) {
                 // @ts-ignore
@@ -1566,7 +1568,17 @@ export class CivComponent extends EventTarget {
                 chosen = el;
                 continue;
             }
-            const { vecs: vecs, value } = this._evaluateExpr(expr, task.ns);
+            let evaluated;
+            try {
+                evaluated = this._evaluateExpr(expr, task.ns);
+            } catch (err) {
+                // What the branches before read counts as well, for the group to run again.
+                if (err instanceof CivFeError) {
+                    err.vecs = allVecs.concat(err.vecs ?? []);
+                }
+                throw err;
+            }
+            const { vecs: vecs, value } = evaluated;
             allVecs.push(...vecs);
             if (value) {
                 chosen = el;
@@ -1717,7 +1729,12 @@ export class CivComponent extends EventTarget {
                         }
                     }
                 } catch (err) {
-                    this.emit('error', CivFeError.from(err, task), task);
+                    const error = CivFeError.from(err, task);
+                    if (error.vecs) {
+                        // Runs again when what the expression read changes, as it would have had it not thrown.
+                        this._setupTaskRecurrence(task, error.vecs);
+                    }
+                    this.emit('error', error, task);
                 }
             }
         }
