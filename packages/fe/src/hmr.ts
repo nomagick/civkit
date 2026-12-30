@@ -5,11 +5,11 @@
  * Importing it merges `HotComponent` into `CivComponent`, so it has to be imported before any
  * component is made, or any class made by `CivComponent.customElement()`.
  */
-import { CivComponent, elementToComponentMap, isCivComponent, placeHolderElementToRealElementMap } from "./civ-component.ts";
+import { CIV_SCOPED_SHEET_CACHE, CivComponent, elementToComponentMap, isCivComponent, placeHolderElementToRealElementMap } from "./civ-component.ts";
 import { CivRouter } from "./civ-router.ts";
 import { RegistryRouter, type RouteEntry } from "./civ-registry-router.ts";
 import { ComponentRenderTask, DomMaintenanceTaskType, NodeGroupToggleTask } from "./dom.ts";
-import { REACTIVE_TEMPLATE_DOM, REACTIVE_TEMPLATE_IDENTIFIER, REACTIVE_TEMPLATE_SHEET, templateSourcesOf } from "./lib/dom-template.ts";
+import { REACTIVE_TEMPLATE_DOM, REACTIVE_TEMPLATE_IDENTIFIER, REACTIVE_TEMPLATE_SHEET, identify, templateSourcesOf } from "./lib/dom-template.ts";
 import { mixin } from "./lib/lang.ts";
 import { RouteRegistry, type RouteComponentClass } from "./lib/route-registry.ts";
 import { resetRunOnce } from "./lib/once.ts";
@@ -460,6 +460,24 @@ class HotComponent extends CivComponent {
             const outlet = Reflect.get(routed.router, 'outlet') as NodeGroupToggleTask;
             if (outlet.chosen === oldRoot) {
                 outlet.chosen = entry.component.element;
+            }
+        }
+        // Instances of the version before, which a module run again made, were remounted as ones of `cls`,
+        // which keeps its identifier: the sheet scoped for the identifier of that version goes, if unused.
+        const staleIdentifier = identify(prev);
+        const scopedSheet = CIV_SCOPED_SHEET_CACHE.get(staleIdentifier);
+        if (prev !== cls && scopedSheet) {
+            let inUse = false;
+            for (const ref of hotInstances) {
+                const instance = ref.deref();
+                if (instance && !instance._signal.aborted && identify(instance.constructor as ComponentClass) === staleIdentifier) {
+                    inUse = true;
+                    break;
+                }
+            }
+            if (!inUse) {
+                CIV_SCOPED_SHEET_CACHE.delete(staleIdentifier);
+                document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== scopedSheet);
             }
         }
 

@@ -1,6 +1,6 @@
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CivComponent, elementToComponentMap, html, Reactive, ResolveComponents, Template } from '@civkit/fe';
+import { CivComponent, elementToComponentMap, html, identify, Reactive, ResolveComponents, Template } from '@civkit/fe';
 import { acceptHotModule, type HotModule } from '@civkit/fe/hmr';
 import { RouteRegistry } from '@civkit/fe/route-registry';
 
@@ -385,5 +385,95 @@ describe('hot module replacement', () => {
             acceptHotModule(nextHot, { Tagged });
             assert.ok(nextHot.invalidated);
         }
+    });
+});
+
+describe('hot module replacement of scoped sheets', () => {
+    /** jsdom has no constructable sheets: this one keeps the text it is given, with no rules. */
+    class TextSheet {
+        cssRules = [];
+        text = '';
+        replaceSync(text: string) {
+            this.text = text;
+        }
+    }
+    const NativeCSSStyleSheet = globalThis.CSSStyleSheet;
+    before(() => {
+        globalThis.CSSStyleSheet = TextSheet as unknown as typeof CSSStyleSheet;
+        Reflect.set(document, 'adoptedStyleSheets', []);
+        // Nor `CustomElementRegistry.getName()`: none of these classes is a custom element.
+        Reflect.set(customElements, 'getName', () => null);
+    });
+    after(() => {
+        globalThis.CSSStyleSheet = NativeCSSStyleSheet;
+        Reflect.deleteProperty(document, 'adoptedStyleSheets');
+        Reflect.deleteProperty(customElements, 'getName');
+    });
+    function scopedSheetsFor(cls: typeof CivComponent) {
+        return (document.adoptedStyleSheets as unknown as TextSheet[]).filter((x) => x.text.includes(`.${identify(cls)})`));
+    }
+
+    it('drops the sheet of a version whose instances were remounted as ones of the class loaded first', async () => {
+        const hot = new FakeHot();
+        class Card extends CivComponent { }
+        Template(html`<p>v1</p>`, 'p { color: red; }')(Card);
+        acceptHotModule(hot, { Card });
+        const CardV1 = Card;
+        // Rendered first, it has its identifier.
+        await mount(CardV1);
+
+        // A module run again makes an instance of its own version of the class.
+        const hot2 = hot.next();
+        let CardV2: typeof CivComponent;
+        {
+            class Card extends CivComponent {
+                v = 2;
+            }
+            Template(html`<p>v2</p>`, 'p { color: green; }')(Card);
+            acceptHotModule(hot2, { Card });
+            CardV2 = Card;
+        }
+        const { instance, wrapper } = await mount(CardV2);
+        assert.notStrictEqual(identify(CardV2), identify(CardV1));
+        assert.strictEqual(scopedSheetsFor(CardV2).length, 1);
+
+        {
+            class Card extends CivComponent {
+                v = 3;
+            }
+            Template(html`<p>v3</p>`, 'p { color: blue; }')(Card);
+            acceptHotModule(hot2.next(), { Card });
+        }
+        const fresh = componentOf(wrapper.firstElementChild);
+        assert.ok(isDisposed(instance));
+        assert.ok(fresh instanceof CardV1);
+        assert.strictEqual(wrapper.textContent, 'v3');
+        assert.strictEqual(scopedSheetsFor(CardV2).length, 0);
+        assert.strictEqual(scopedSheetsFor(CardV1).length, 1);
+    });
+
+    it('keeps the sheet of a version still in use', async () => {
+        const hot = new FakeHot();
+        class Badge extends CivComponent { }
+        Template(html`<b>v1</b>`, 'b { color: red; }')(Badge);
+        acceptHotModule(hot, { Badge });
+
+        // Only the sheet changes: instances are restyled, not remounted, and keep their class.
+        const hot2 = hot.next();
+        let BadgeV2: typeof CivComponent;
+        {
+            class Badge extends CivComponent { }
+            Template(html`<b>v1</b>`, 'b { color: green; }')(Badge);
+            acceptHotModule(hot2, { Badge });
+            BadgeV2 = Badge;
+        }
+        const { instance } = await mount(BadgeV2);
+        {
+            class Badge extends CivComponent { }
+            Template(html`<b>v1</b>`, 'b { color: blue; }')(Badge);
+            acceptHotModule(hot2.next(), { Badge });
+        }
+        assert.ok(!isDisposed(instance));
+        assert.strictEqual(scopedSheetsFor(BadgeV2).length, 1);
     });
 });

@@ -54,7 +54,7 @@ export const placeHolderElementToRealElementMap: WeakMap<Node, Node> = new WeakM
 export const SYM_CIV_COMPONENT = Symbol('CivComponent');
 
 const CIV_ELEMENT_CLS_CACHE = new WeakMap();
-const CIV_SCOPED_SHEET_CACHE = new WeakMap<typeof CivComponent, CSSStyleSheet>();
+export const CIV_SCOPED_SHEET_CACHE = new Map<string, CSSStyleSheet>();
 
 export class CivComponent extends EventTarget {
     static mode: string = 'auto'; // auto | dom | shadow
@@ -389,8 +389,16 @@ export class CivComponent extends EventTarget {
                 Reflect.set(components, k.toUpperCase(), v);
             }
         }
-        if (!Object.getPrototypeOf(this).hasOwnProperty(REACTIVE_TEMPLATE_DOM)) {
-            return;
+        let templateProto = Object.getPrototypeOf(this);
+        const templateInherited = !templateProto.hasOwnProperty(REACTIVE_TEMPLATE_DOM);
+        if (templateInherited) {
+            // An inherited template is worked out once, for the class it was given to, which subclasses use.
+            while (templateProto && !templateProto.hasOwnProperty(REACTIVE_TEMPLATE_DOM)) {
+                templateProto = Object.getPrototypeOf(templateProto);
+            }
+            if (templateProto) {
+                this._digestTemplateMagicExpressions.call(Object.create(templateProto), templateProto.constructor.mode);
+            }
         }
         const { document: dom } = this[REACTIVE_TEMPLATE_DOM] || {};
         if (!dom) {
@@ -406,6 +414,46 @@ export class CivComponent extends EventTarget {
         if (mode === 'auto') {
             mode = (this instanceof HTMLElement && (slotPresent || typeof Reflect.get(constructor, SYM_CIV_COMPONENT) !== 'string')) ? 'shadow' : 'dom';
             Reflect.set(constructor, 'mode', mode);
+        }
+        const sheet = this[REACTIVE_TEMPLATE_SHEET];
+        if (sheet && mode === 'dom') {
+            if (!sheet.scopedText) {
+                const tempSheet = new CSSStyleSheet();
+                tempSheet.replaceSync(sheet.text);
+                mangleSelectorText(tempSheet.cssRules, 'toScoped');
+                const cssTexts: string[] = [];
+                for (const cssRule of tempSheet.cssRules) {
+                    cssTexts.push(cssRule.cssText);
+                }
+                sheet.scopedText = cssTexts.join('\n');
+            }
+            // By identifier, which classes with the same template and sheet share, as their root elements its class.
+            // Filled on each digest, which hot module replacement runs again for a new sheet.
+            let scopedSheet = CIV_SCOPED_SHEET_CACHE.get(identify(constructor));
+            if (!scopedSheet) {
+                scopedSheet = new CSSStyleSheet();
+                CIV_SCOPED_SHEET_CACHE.set(identify(constructor), scopedSheet);
+            }
+            const customElementName = constructor.customElementRegistry.getName(constructor as any);
+            let selector = Reflect.get(constructor, SYM_CIV_COMPONENT);
+            if (typeof selector !== 'string') {
+                selector = customElementName;
+            } else {
+                if (!customElementName) {
+                    throw new Error(`Component ${identify(constructor)} is defined to extend ${selector}, but not registered as custom element.`);
+                }
+                selector = `${selector}[is="${customElementName}"]`;
+            }
+            if (!selector) {
+                selector = `.${identify(constructor)}`;
+            }
+            scopedSheet.replaceSync(`@scope (${selector}, .${identify(constructor)}) {\n${sheet.scopedText}\n}\n`);
+            if (!document.adoptedStyleSheets.includes(scopedSheet)) {
+                document.adoptedStyleSheets.push(scopedSheet);
+            }
+        }
+        if (templateInherited) {
+            return;
         }
         const walker = dom.createTreeWalker(dom.documentElement, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (elem) => {
             if (elem instanceof Text) {
@@ -535,42 +583,6 @@ export class CivComponent extends EventTarget {
             const sn = `${serial++}`;
             k.setAttribute(significantFlagClass, sn);
             elemTraitsLookup.set(sn, v);
-        }
-        const sheet = this[REACTIVE_TEMPLATE_SHEET];
-        if (sheet && mode === 'dom') {
-            if (!sheet.scopedText) {
-                const tempSheet = new CSSStyleSheet();
-                tempSheet.replaceSync(sheet.text);
-                mangleSelectorText(tempSheet.cssRules, 'toScoped');
-                const cssTexts: string[] = [];
-                for (const cssRule of tempSheet.cssRules) {
-                    cssTexts.push(cssRule.cssText);
-                }
-                sheet.scopedText = cssTexts.join('\n');
-            }
-            // Filled on each digest, which hot module replacement runs again for a new sheet.
-            let scopedSheet = CIV_SCOPED_SHEET_CACHE.get(constructor);
-            if (!scopedSheet) {
-                scopedSheet = new CSSStyleSheet();
-                CIV_SCOPED_SHEET_CACHE.set(constructor, scopedSheet);
-            }
-            const customElementName = constructor.customElementRegistry.getName(constructor as any);
-            let selector = Reflect.get(constructor, SYM_CIV_COMPONENT);
-            if (typeof selector !== 'string') {
-                selector = customElementName;
-            } else {
-                if (!customElementName) {
-                    throw new Error(`Component ${identify(constructor)} is defined to extend ${selector}, but not registered as custom element.`);
-                }
-                selector = `${selector}[is="${customElementName}"]`;
-            }
-            if (!selector) {
-                selector = `.${identify(constructor)}`;
-            }
-            scopedSheet.replaceSync(`@scope (${selector}, .${identify(constructor)}) {\n${sheet.scopedText}\n}\n`);
-            if (!document.adoptedStyleSheets.includes(scopedSheet)) {
-                document.adoptedStyleSheets.push(scopedSheet);
-            }
         }
         if (generatorExpressionMap.size) {
             constructor.generatorExpressionMap = generatorExpressionMap;
