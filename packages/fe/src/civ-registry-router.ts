@@ -161,6 +161,12 @@ export abstract class RegistryRouter extends CivComponent implements EventListen
     protected following?: AbortController;
     protected redirecting = false;
     protected stall?: ReturnType<typeof setTimeout>;
+    /** The router's view transition, until its update is done: a navigation meanwhile is put on screen in it. */
+    protected viewTransition?: ViewTransition;
+    /** A navigation came during the update of `viewTransition`: the update swaps again. */
+    protected swapAgain = false;
+    /** Holds a swap while its component loads; resolved to lift it, as a newer navigation takes over. */
+    protected blockade?: Deferred<void>;
     @Reactive
     protected _loading = false;
 
@@ -426,11 +432,13 @@ export abstract class RegistryRouter extends CivComponent implements EventListen
             if (previous && previous !== entry && previous !== this.shown) {
                 this.leave(previous);
             }
-            if (this.shown && options.transition !== false && entry.reflection.transition &&
+            if (this.viewTransition) {
+                // A view transition started now would skip the one under way: its update puts this one on screen.
+                this.swapAgain = true;
+                this.blockade?.resolve();
+            } else if (this.shown && options.transition !== false && entry.reflection.transition &&
                 'startViewTransition' in document) {
-                // The browser takes the page as it is before it calls back, and runs no frames until the callback
-                // returns: the swap is made then, at once.
-                document.startViewTransition(this.swap.bind(this, { now: true }));
+                this.startViewTransition();
             } else {
                 this.swap();
             }
@@ -467,6 +475,34 @@ export abstract class RegistryRouter extends CivComponent implements EventListen
         this.exec(target, { failure: { error, url, router: this } });
     }
 
+    /**
+     * The browser takes the page as it is before it calls back, and runs no frames until the update returns: the swap
+     * is made then, at once.
+     */
+    protected async startViewTransition() {
+        const transition = document.startViewTransition(this.updateViewTransition.bind(this));
+        this.viewTransition = transition;
+        // Skipped, by the browser or another script, these reject: the update runs all the same.
+        Promise.allSettled([transition.ready, transition.finished]);
+        try {
+            await transition.updateCallbackDone;
+        } catch (err) {
+            this.emit('error', err);
+        } finally {
+            if (this.viewTransition === transition) {
+                this.viewTransition = undefined;
+            }
+        }
+    }
+
+    /** The update of `viewTransition`: swaps again for each navigation made in the meantime. */
+    protected async updateViewTransition() {
+        do {
+            this.swapAgain = false;
+            await this.swap({ now: true });
+        } while (this.swapAgain);
+    }
+
     protected clear() {
         this.pending?.abort.abort();
         this.pending = undefined;
@@ -485,6 +521,7 @@ export abstract class RegistryRouter extends CivComponent implements EventListen
      * resolves. Up to the first wait, all of it runs at once.
      */
     protected async swap(options: { now?: boolean; } = {}) {
+        this.blockade?.resolve();
         const entry = this.current;
         const args = entry?.args;
         if (entry && args) {
@@ -527,7 +564,16 @@ export abstract class RegistryRouter extends CivComponent implements EventListen
         entry.component.flush();
         // Loading, it holds the transition, the page kept as it was, until what it loads is there.
         if (entry.reflection.loading) {
-            await entry.reflection.loaded;
+            const blockade = Defer<void>();
+            this.blockade = blockade;
+            await Promise.race([entry.reflection.loaded, blockade.promise]);
+            if (this.blockade === blockade) {
+                this.blockade = undefined;
+            }
+            // Left while loading, as a newer navigation took over: that one is put on screen.
+            if (this.current !== entry) {
+                return;
+            }
             // Components it creates with what it loaded digest on their next tick, queued before this one.
             await new Promise((resolve) => setImmediate(resolve));
             entry.component.flush();

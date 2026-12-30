@@ -12,6 +12,7 @@ export * from "./lib/reactive.ts";
 export * from "./lib/reactive-storage.ts";
 export * from "./lib/trie.ts";
 export * from "./lib/tick.ts";
+export { setImmediate } from "./lib/lang.ts";
 export * from "./lib/once.ts";
 export * from "./lib/debounce.ts";
 export * from "./lib/defer.ts";

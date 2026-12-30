@@ -65,9 +65,15 @@ export class ScrollRestoration implements EventListenerObject {
         this.held = this.mark();
     }
 
-    /** The page of the current entry is ready: puts the scroll where `target` says, held or not. */
-    settle() {
+    /**
+     * The page of the current entry is ready: puts the scroll where `target` says, held or not, once the fonts still
+     * loading are there, as they change the height of the page.
+     */
+    async settle() {
         this.held = undefined;
+        if (document.fonts?.status === 'loading') {
+            await document.fonts.ready;
+        }
         this.apply();
     }
 
@@ -121,7 +127,7 @@ export class ScrollRestoration implements EventListenerObject {
 
     /**
      * Puts the scroll at `target` on the next frame, after the page is drawn: civ-fe draws on the next tick and frame,
-     * this asks for its frame from the tick after.
+     * this asks for its frame from the tick after, once the fonts still loading are there.
      */
     protected async restore(target: NonNullable<this['target']>) {
         this.target = target;
@@ -129,6 +135,9 @@ export class ScrollRestoration implements EventListenerObject {
             this.held = undefined;
         }
         await new Promise((resolve) => setImmediate(resolve));
+        if (document.fonts?.status === 'loading') {
+            await document.fonts.ready;
+        }
         await new Promise(requestAnimationFrame);
         if (this.target === target) {
             this.apply();

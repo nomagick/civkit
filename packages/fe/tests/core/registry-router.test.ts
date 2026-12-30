@@ -291,6 +291,30 @@ async function back() {
     await popped;
 }
 
+/**
+ * Stands in for the browser's `document.startViewTransition()`: keeps each update for the test to call, as the browser
+ * would once it has taken the page as it is, and settles the transition's promises with it.
+ */
+function fakeViewTransitions() {
+    const updates: (() => Promise<void>)[] = [];
+    Reflect.set(document, 'startViewTransition', (update: () => unknown) => {
+        const done = Defer<void>();
+        updates.push(async () => {
+            try {
+                await update();
+                done.resolve();
+            } catch (err) {
+                done.reject(err);
+                throw err;
+            }
+        });
+
+        return { updateCallbackDone: done.promise, ready: done.promise, finished: done.promise };
+    });
+
+    return updates;
+}
+
 describe('RegistryRouter', () => {
     afterEach(() => {
         for (const router of mounted) {
@@ -507,10 +531,7 @@ describe('RegistryRouter', () => {
     });
 
     it('puts a route on screen in a view transition, the page left as it was until the browser calls back', async () => {
-        const transitions: (() => void)[] = [];
-        Reflect.set(document, 'startViewTransition', (update: () => void) => {
-            transitions.push(update);
-        });
+        const transitions = fakeViewTransitions();
         try {
             const router = await mount(new AppRouter(), '/');
             const home = shown(router, HomePage);
@@ -524,30 +545,30 @@ describe('RegistryRouter', () => {
             assert.ok(home.element.isConnected);
             assert.equal(post.element.isConnected, false);
             // The browser runs no frames during the update callback: the page has changed once it returns.
-            transitions[0]();
+            const update = transitions[0]();
             assert.ok(post.element.isConnected);
             assert.equal(home.element.isConnected, false);
             assert.equal(disposed(home), true);
+            await update;
 
-            // Overtaken before the browser called back: never on screen, and gone at once.
+            // Overtaken before the browser called back: never on screen, and gone at once. The transition under
+            // way shows the last one: a new one would skip it.
             router.navigate('/posts/b');
             const b = shown(router, PostPage);
             router.navigate('/posts/c');
             const c = shown(router, PostPage);
             assert.equal(disposed(b), true);
-            assert.equal(transitions.length, 3);
-            transitions[1]();
+            assert.equal(transitions.length, 2);
+            await transitions[1]();
             assert.ok(c.element.isConnected);
             assert.equal(post.element.isConnected, false);
-            transitions[2]();
-            assert.ok(c.element.isConnected);
 
             // A route can opt out.
             app.register({ path: '/plain', component: AdminHome, transition: false });
             await settle(1);
             router.navigate('/plain');
             const plain = shown(router, AdminHome);
-            assert.equal(transitions.length, 3);
+            assert.equal(transitions.length, 2);
             await settle();
             assert.ok(plain.element.isConnected);
 
@@ -557,7 +578,7 @@ describe('RegistryRouter', () => {
             }, { once: true, capture: true });
             await back();
             const again = shown(router, PostPage);
-            assert.equal(transitions.length, 3);
+            assert.equal(transitions.length, 2);
             await settle();
             assert.ok(again.element.isConnected);
 
@@ -574,12 +595,12 @@ describe('RegistryRouter', () => {
             await settle(1);
             router.navigate('/quiet/off');
             shown(router, QuietPage);
-            assert.equal(transitions.length, 3);
+            assert.equal(transitions.length, 2);
             await settle();
             router.navigate('/loud/on');
             shown(router, QuietPage);
-            assert.equal(transitions.length, 4);
-            transitions[3]();
+            assert.equal(transitions.length, 3);
+            await transitions[2]();
         } finally {
             Reflect.deleteProperty(document, 'startViewTransition');
         }
@@ -597,10 +618,7 @@ describe('RegistryRouter', () => {
             cardTitle = 'card title';
         }
         app.register({ path: '/article', component: ArticlePage });
-        const transitions: (() => void)[] = [];
-        Reflect.set(document, 'startViewTransition', (update: () => void) => {
-            transitions.push(update);
-        });
+        const transitions = fakeViewTransitions();
         try {
             const router = await mount(new AppRouter(), '/');
             router.navigate('/article');
@@ -644,10 +662,7 @@ describe('RegistryRouter', () => {
             }
         }
         app.register({ path: '/chapters/:id', component: ChapterPage });
-        const transitions: (() => void)[] = [];
-        Reflect.set(document, 'startViewTransition', (update: () => void) => {
-            transitions.push(update);
-        });
+        const transitions = fakeViewTransitions();
         try {
             const router = await mount(new AppRouter(), '/chapters/1');
             const chapter = shown(router, ChapterPage);
@@ -660,14 +675,17 @@ describe('RegistryRouter', () => {
             await settle();
             assert.equal(chapter.id, '1');
             assert.equal(chapter.element.textContent, '1');
-            transitions[0]();
+            await transitions[0]();
             assert.equal(shown(router, ChapterPage), chapter);
             assert.equal(chapter.element.textContent, '2');
 
-            // A failure goes to the catch route, as from the constructor.
+            // A failure goes to the catch route, as from the constructor: in the same transition, which a new one
+            // would skip.
             router.navigate('/chapters/bad');
-            transitions[1]();
+            await transitions[1]();
+            assert.equal(transitions.length, 2);
             const error = shown(router, ErrorPage);
+            assert.ok(error.element.isConnected);
             assert.equal((error.route.failure?.error as Error).message, 'No such chapter');
             assert.equal(error.route.failure?.url.pathname, '/chapters/bad');
             assert.equal(location.pathname, '/oops');
@@ -698,10 +716,7 @@ describe('RegistryRouter', () => {
             }
         }
         app.register({ path: '/shelf', component: ShelfPage });
-        const transitions: (() => unknown)[] = [];
-        Reflect.set(document, 'startViewTransition', (update: () => unknown) => {
-            transitions.push(update);
-        });
+        const transitions = fakeViewTransitions();
         try {
             const router = await mount(new AppRouter(), '/');
             router.navigate('/shelf');
@@ -737,10 +752,7 @@ describe('RegistryRouter', () => {
             }
         }
         app.register({ path: '/scenes/:id', component: ScenePage });
-        const transitions: (() => unknown)[] = [];
-        Reflect.set(document, 'startViewTransition', (update: () => unknown) => {
-            transitions.push(update);
-        });
+        const transitions = fakeViewTransitions();
         let held = false;
         const hold = (update: () => unknown) => {
             held = true;
@@ -778,6 +790,41 @@ describe('RegistryRouter', () => {
             await hold(transitions[2]);
             assert.ok(shown(router, HomePage).element.isConnected);
         } finally {
+            Reflect.deleteProperty(document, 'startViewTransition');
+        }
+    });
+
+    it('puts a navigation made during a view transition\'s update in it, even from a page failing as it loads', async () => {
+        @Template(html`<p>failing</p>`)
+        class FailingPage extends CivComponent {
+            constructor(@RouteReflect() public route: RouteReflection) {
+                super();
+                route.loading = true;
+            }
+
+            fail() {
+                this.route.router.throw(new Error('Load failed'));
+            }
+        }
+        app.register({ path: '/failing', component: FailingPage });
+        const transitions = fakeViewTransitions();
+        try {
+            const router = await mount(new AppRouter(), '/');
+            router.navigate('/failing');
+            const page = shown(router, FailingPage);
+            Reflect.set(document, 'activeViewTransition', {});
+            const update = transitions[0]();
+            await settle();
+            page.fail();
+            // It waited for the failed page to load, which it never does: it shows the catch route instead.
+            await update;
+            assert.equal(transitions.length, 1);
+            const error = shown(router, ErrorPage);
+            assert.equal((error.route.failure?.error as Error).message, 'Load failed');
+            assert.ok(error.element.isConnected);
+            assert.equal(page.element.isConnected, false);
+        } finally {
+            Reflect.deleteProperty(document, 'activeViewTransition');
             Reflect.deleteProperty(document, 'startViewTransition');
         }
     });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ScrollRestoration, historyEvents, scrollRestoration } from '@civkit/fe';
+import { Defer, ScrollRestoration, historyEvents, scrollRestoration } from '@civkit/fe';
 
 function scrolled(top: number) {
     window.scrollTo({ left: 0, top });
@@ -113,6 +113,41 @@ describe('ScrollRestoration', () => {
         history.pushState(null, '', '/next');
         await drawn();
         assert.equal(window.scrollY, 0, 'the hold of a page left does not hold the next');
+    });
+
+    it('waits for the fonts still loading, which change the height of the page', async () => {
+        const fonts = Defer<void>();
+        Reflect.set(document, 'fonts', { status: 'loading', ready: fonts.promise });
+        try {
+            const kept = keeper();
+            scrolled(500);
+            history.pushState(null, '', '/fonts');
+            await drawn();
+            assert.equal(window.scrollY, 500);
+            fonts.resolve();
+            await drawn();
+            assert.equal(window.scrollY, 0);
+
+            // A page that holds it: settle() waits for them too.
+            const later = Defer<void>();
+            Reflect.set(document, 'fonts', { status: 'loading', ready: later.promise });
+            const construct = () => kept.hold();
+            historyEvents.on('pushState', construct);
+            try {
+                scrolled(300);
+                history.pushState(null, '', '/fonts-held');
+                await drawn();
+                const settled = kept.settle();
+                assert.equal(window.scrollY, 300);
+                later.resolve();
+                await settled;
+                assert.equal(window.scrollY, 0);
+            } finally {
+                historyEvents.off('pushState', construct);
+            }
+        } finally {
+            Reflect.deleteProperty(document, 'fonts');
+        }
     });
 
     it('goes to the element of the fragment, or the top without it', async () => {
