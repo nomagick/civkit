@@ -24,6 +24,9 @@ export class TrieRouter<D = unknown> {
 
     delimiter = '/';
 
+    /** Off: `/a` and `/a/` match alike, tried without the trailing slash first. */
+    strictTrailingSlash = true;
+
     root = new TrieNode<RouteKey, RouteVec<D>>('', {});
 
     /** Set by register(), cleared once `:param` / `::rest` nodes are prepared for matching. */
@@ -103,6 +106,16 @@ export class TrieRouter<D = unknown> {
     ): [D, Record<string, string>][] {
         if (this._routeVecsDirty) {
             this._fillRouteVecs();
+        }
+        // Without the slash first: `/a/` is `/a`, not `/a/:param` with an empty param.
+        if (!this.strictTrailingSlash && typeof inputRoute === 'string' && inputRoute !== this.delimiter) {
+            const bare = inputRoute.endsWith(this.delimiter) ? inputRoute.slice(0, -this.delimiter.length) : inputRoute;
+            const found = this.match(this.stringToArrayRoute(bare), inputPtr, props);
+            if (found.length) {
+                return found;
+            }
+
+            return this.match(this.stringToArrayRoute(`${bare}${this.delimiter}`), inputPtr, props);
         }
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
         const ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;

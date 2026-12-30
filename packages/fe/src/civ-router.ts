@@ -146,7 +146,9 @@ export abstract class CivRouter extends CivComponent {
     }
 
     rebuildRoutes() {
+        const strictTrailingSlash = this.trieRouter.strictTrailingSlash;
         this.trieRouter = new TrieRouter();
+        this.trieRouter.strictTrailingSlash = strictTrailingSlash;
         this._routesRegistered = false;
         this._register();
     }

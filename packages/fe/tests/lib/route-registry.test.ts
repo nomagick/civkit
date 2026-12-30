@@ -176,6 +176,32 @@ describe('RouteRegistry', () => {
         assert.equal(registry.match('/nowhere'), undefined);
     });
 
+    it('tells /a from /a/ unless strictTrailingSlash is off', () => {
+        const registry = new RouteRegistry();
+        class A { }
+        class B { }
+        class C { }
+        class D { }
+        registry.register({ path: '/', component: A });
+        registry.register({ path: '/endp', component: A });
+        registry.register({ path: '/endp/:id', component: B });
+        registry.register({ path: '/dir/', component: C });
+        registry.register({ path: '/files/::rest', component: D });
+
+        assert.deepEqual(registry.match('/endp/')?.params, { id: '' });
+        assert.equal(registry.match('/dir'), undefined);
+
+        registry.strictTrailingSlash = false;
+        assert.equal(registry.match('/')?.definition.component, A);
+        assert.equal(registry.match('/endp/')?.path, '/endp');
+        assert.deepEqual(registry.match('/endp/1/')?.params, { id: '1' });
+        assert.equal(registry.match('/dir')?.path, '/dir/');
+        assert.equal(registry.match('/dir/')?.path, '/dir/');
+        assert.equal(registry.match('/files/')?.definition.component, D);
+        assert.deepEqual(registry.match('/files/a/')?.params, { rest: 'a' });
+        assert.equal(registry.match('/nowhere/'), undefined);
+    });
+
     it('refuses a path twice, and a route without exactly one of a component and a load()', () => {
         const registry = new RouteRegistry();
         class A { }

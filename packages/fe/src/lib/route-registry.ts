@@ -104,6 +104,15 @@ export class RouteRegistry extends EventEmitter {
         this.emit('register');
     }
 
+    /** Off: `/a` and `/a/` match alike, tried without the trailing slash first. On by default. */
+    get strictTrailingSlash() {
+        return this.trie.strictTrailingSlash;
+    }
+
+    set strictTrailingSlash(strict: boolean) {
+        this.trie.strictTrailingSlash = strict;
+    }
+
     match(path: string): RouteMatch | undefined {
         const results = this.trie.match(path);
         const found = results.find(([x]) => !x.implicit) ?? results[0];
