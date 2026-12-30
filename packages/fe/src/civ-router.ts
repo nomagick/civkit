@@ -212,7 +212,7 @@ export abstract class CivRouter extends CivComponent {
             if (isCivComponent(component)) {
                 this.current!.component = component;
             } else if (isCivComponent((component as typeof CivComponent).prototype) || component === CivComponent) {
-                this.current!.component = Reflect.construct(component as typeof CivComponent, []);
+                this.current!.component = this._constructComponent(component as typeof CivComponent);
             } else {
                 throw new Error(`Invalid component type for route: ${typeof component}`);
             }

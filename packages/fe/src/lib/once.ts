@@ -47,6 +47,11 @@ export function runOncePerInstance(_target: any, _propName: string | symbol, pro
 };
 
 
+/** Forgets the results kept for `target`: an instance (`runOncePerInstance`) or a class (`runOncePerClass`). */
+export function resetRunOnce(target: object) {
+    wm.delete(target);
+}
+
 export function runOncePerClass(_target: any, _propName: string | symbol, propDesc: PropertyDescriptor) {
     const runOnceSymbol = Symbol(`RUN_ONCE:${i++}`);
     const func: Function = propDesc.value;

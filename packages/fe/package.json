@@ -39,7 +39,8 @@
         "./head": "./build/lib/head.js",
         "./scroll-restoration": "./build/lib/scroll-restoration.js",
         "./route-registry": "./build/lib/route-registry.js",
-        "./civ-registry-router": "./build/civ-registry-router.js"
+        "./civ-registry-router": "./build/civ-registry-router.js",
+        "./hmr": "./build/hmr.js"
     },
     "scripts": {
         "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"

@@ -171,7 +171,11 @@ export class RouteRegistry extends EventEmitter {
             throw new Error(`The route at ${match.path} loaded no component class.`);
         }
 
-        return Reflect.construct(cls, this.argsOf(cls, match, call));
+        return this._instantiate(cls, this.argsOf(cls, match, call));
+    }
+
+    protected _instantiate<T extends object>(cls: RouteComponentClass<T>, args: unknown[]): T {
+        return Reflect.construct(cls, args);
     }
 
     /** The arguments the constructor of `cls` takes for `match` and `call`, by its parameter decorators. */

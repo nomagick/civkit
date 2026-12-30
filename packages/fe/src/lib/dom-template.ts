@@ -81,6 +81,11 @@ function addTemplateSource(target: ReactiveTemplateMixin, kind: string, text: st
     }
 }
 
+/** The template and sheet source texts given to the class itself, each as `<kind>:<text>`. */
+export function templateSourcesOf(target: ReactiveTemplateMixin): readonly string[] {
+    return Object.hasOwn(target, REACTIVE_TEMPLATE_SOURCE) ? Reflect.get(target, REACTIVE_TEMPLATE_SOURCE) : [];
+}
+
 /**
  * The identifier of a component class: `<ClassName>-<hash>`, the same on every load and build.
  *

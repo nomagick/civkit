@@ -49,7 +49,7 @@ const moveFunc: <T extends Node>(this: T, node: Node, anchor: Node | null) => T 
 
 const listenerAddedForTask = new WeakSet<DomMaintenanceTask>();
 const reactiveTargets: WeakMap<object, EventTarget> = new WeakMap();
-const placeHolderElementToRealElementMap: WeakMap<Node, Node> = new WeakMap();
+export const placeHolderElementToRealElementMap: WeakMap<Node, Node> = new WeakMap();
 
 export const SYM_CIV_COMPONENT = Symbol('CivComponent');
 
@@ -64,6 +64,8 @@ export class CivComponent extends EventTarget {
     static generatorExpressionMap: Map<string, GenExprFn> = new Map();
     static elemTraitsLookup: Map<string, Traits> = new Map();
     static jitFallback: JitFallbackPolicy = 'ignore';
+    /** On with `@civkit/fe/hmr`: a module run again by hot module replacement defines its classes again. */
+    static hmr = false;
 
     protected static _checkJitFallback(component: typeof CivComponent, kind: string, expr: string) {
         const policy = CivComponent.jitFallback;
@@ -546,25 +548,26 @@ export class CivComponent extends EventTarget {
                 }
                 sheet.scopedText = cssTexts.join('\n');
             }
+            // Filled on each digest, which hot module replacement runs again for a new sheet.
             let scopedSheet = CIV_SCOPED_SHEET_CACHE.get(constructor);
             if (!scopedSheet) {
                 scopedSheet = new CSSStyleSheet();
-                const customElementName = constructor.customElementRegistry.getName(constructor as any);
-                let selector = Reflect.get(constructor, SYM_CIV_COMPONENT);
-                if (typeof selector !== 'string') {
-                    selector = customElementName;
-                } else {
-                    if (!customElementName) {
-                        throw new Error(`Component ${identify(constructor)} is defined to extend ${selector}, but not registered as custom element.`);
-                    }
-                    selector = `${selector}[is="${customElementName}"]`;
-                }
-                if (!selector) {
-                    selector = `.${identify(constructor)}`;
-                }
-                scopedSheet.replaceSync(`@scope (${selector}, .${identify(constructor)}) {\n${sheet.scopedText}\n}\n`);
                 CIV_SCOPED_SHEET_CACHE.set(constructor, scopedSheet);
             }
+            const customElementName = constructor.customElementRegistry.getName(constructor as any);
+            let selector = Reflect.get(constructor, SYM_CIV_COMPONENT);
+            if (typeof selector !== 'string') {
+                selector = customElementName;
+            } else {
+                if (!customElementName) {
+                    throw new Error(`Component ${identify(constructor)} is defined to extend ${selector}, but not registered as custom element.`);
+                }
+                selector = `${selector}[is="${customElementName}"]`;
+            }
+            if (!selector) {
+                selector = `.${identify(constructor)}`;
+            }
+            scopedSheet.replaceSync(`@scope (${selector}, .${identify(constructor)}) {\n${sheet.scopedText}\n}\n`);
             if (!document.adoptedStyleSheets.includes(scopedSheet)) {
                 document.adoptedStyleSheets.push(scopedSheet);
             }
@@ -1236,7 +1239,7 @@ export class CivComponent extends EventTarget {
             compCls = customCls as any;
         }
         const el = task.sub;
-        const instance = Reflect.construct(compCls, []) as CivComponent;
+        const instance = this._constructComponent(compCls, task);
         const newEl = instance.replaceElement(el);
         placeHolderElementToRealElementMap.set(el, newEl);
         const relTasks = this._placeHolderElementToTasksMap?.get(el);
@@ -1255,6 +1258,11 @@ export class CivComponent extends EventTarget {
                 }
             }
         }
+    }
+
+    /** Makes a component: one a component tag of the template stands for, given its `task`, or a router's. */
+    protected _constructComponent(compCls: typeof CivComponent, _task?: ComponentRenderTask): CivComponent {
+        return Reflect.construct(compCls, []) as CivComponent;
     }
 
     protected _handleAttrSyncTask(task: AttrSyncTask) {
@@ -2258,6 +2266,9 @@ export function CustomElement(tagName: string, iExtends?: string) {
     return function (target: CustomElementConstructor) {
         if (typeof target !== 'function') {
             throw new TypeError("CustomElement decorator is intended for class constructors, not for class instances.");
+        }
+        if (CivComponent.hmr && customElements.get(tagName)) {
+            return;
         }
         let civComponentExtends = Reflect.get(target, SYM_CIV_COMPONENT);
         if (civComponentExtends === true) {

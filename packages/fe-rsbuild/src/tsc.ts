@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -50,12 +51,27 @@ export class TscCommand {
         return this._spawn(['--watch', '--preserveWatchOutput']);
     }
 
-    protected _spawn(extraArgs: string[]): ChildProcess {
+    /** The project's options as tsc resolves them (`--showConfig`), `extends` included. */
+    async showConfig(): Promise<{ compilerOptions?: Record<string, unknown>; }> {
+        const child = this._spawn(['--showConfig'], ['ignore', 'pipe', 'inherit']);
+        const chunks: Buffer[] = [];
+        for await (const chunk of child.stdout!) {
+            chunks.push(chunk);
+        }
+        const code = child.exitCode ?? (await once(child, 'exit'))[0];
+        if (code !== 0) {
+            throw new Error(`tsc --showConfig failed for ${this.config.project}.`);
+        }
+
+        return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    }
+
+    protected _spawn(extraArgs: string[], stdio: StdioOptions = 'inherit'): ChildProcess {
         const args = [this.config.bin, '-p', this.config.project, ...extraArgs];
         if (this.config.runExternalCode) {
             args.push('--runExternalCode');
         }
 
-        return spawn(process.execPath, args, { stdio: 'inherit', cwd: path.dirname(this.config.project) });
+        return spawn(process.execPath, args, { stdio, cwd: path.dirname(this.config.project) });
     }
 }
