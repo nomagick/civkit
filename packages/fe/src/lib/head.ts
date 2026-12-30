@@ -1,3 +1,5 @@
+import { deferred } from './tick.ts';
+
 const DOCUMENT_HEAD = Symbol.for('civkit:documentHead');
 
 /** The attributes of a `<meta>` or a `<link>`, by name. */
@@ -48,31 +50,17 @@ export class HeadClaim implements Disposable, EventListenerObject {
 }
 
 /**
- * The title, and the `<meta>` and `<link>` elements between two comments in the head, as its claims ask: made anew at
- * each change. For the same tag, the claim made last wins; withdrawn, the one before it applies again, and at last the
- * page's own title. The same tag is:
- * - `<meta>`: the same `charset`, `name`, `property`, `http-equiv` or `itemprop`;
- * - `<link>`: `rel="canonical"`, or the same `rel` and `href`.
- *
- * Other `<meta>` and `<link>` are added as they are. The page's own elements are left as they are.
+ * The document's title, as the last claim that sets one asks, and the `<meta>` and `<link>` elements of every claim,
+ * added to the head and made anew at each change. The page's own elements are left as they are.
  */
 export class DocumentHead {
-    readonly element: HTMLHeadElement;
-
     /** In the order they were made. */
     readonly claims: HeadClaim[] = [];
 
-    /** The elements of the claims are between these. */
-    protected start: Comment;
-    protected end: Comment;
+    /** The elements made for the claims. */
+    protected created: Element[] = [];
     /** The page's own title, while a claim sets it. */
     protected ownTitle?: string;
-
-    constructor(element: HTMLHeadElement) {
-        this.element = element;
-        this.start = element.ownerDocument.createComment(' civkit:head ');
-        this.end = element.ownerDocument.createComment(' /civkit:head ');
-    }
 
     /**
      * Applies `tags` until the claim is disposed, or `signal` aborts: a component gives its `_signal`. A component kept
@@ -91,71 +79,49 @@ export class DocumentHead {
         return claim;
     }
 
-    /** Brings the elements to what the claims ask for; called on each change. */
+    @deferred
     render() {
+        for (const el of this.created) {
+            el.remove();
+        }
+        this.created = [];
+
         let title: string | undefined;
-        const wanted = new Map<string, [tag: 'meta' | 'link', attrs: HeadAttributes]>();
-        for (const [i, claim] of this.claims.entries()) {
+        for (const claim of this.claims) {
             if (claim.tags.title !== undefined) {
                 title = claim.tags.title;
             }
-            for (const tag of ['meta', 'link'] as const) {
-                for (const [j, attrs] of (claim.tags[tag] ?? []).entries()) {
-                    wanted.set(keyOf(tag, attrs) ?? `${tag}\n#${i}\n${j}`, [tag, attrs]);
+            for (const attrs of claim.tags.meta ?? []) {
+                const el = document.createElement('meta');
+                for (const [name, value] of Object.entries(attrs)) {
+                    el.setAttribute(name, value);
                 }
+                this.created.push(el);
+            }
+            for (const attrs of claim.tags.link ?? []) {
+                const el = document.createElement('link');
+                for (const [name, value] of Object.entries(attrs)) {
+                    el.setAttribute(name, value);
+                }
+                this.created.push(el);
             }
         }
+        document.head.append(...this.created);
 
-        const doc = this.element.ownerDocument;
         if (title !== undefined) {
-            this.ownTitle ??= doc.title;
-            if (doc.title !== title) {
-                doc.title = title;
+            this.ownTitle ??= document.title;
+            if (document.title !== title) {
+                document.title = title;
             }
         } else if (this.ownTitle !== undefined) {
-            doc.title = this.ownTitle;
+            document.title = this.ownTitle;
             this.ownTitle = undefined;
         }
-
-        if (!this.start.isConnected) {
-            this.element.append(this.start, this.end);
-        }
-        while (this.start.nextSibling && this.start.nextSibling !== this.end) {
-            this.start.nextSibling.remove();
-        }
-        for (const [tag, attrs] of wanted.values()) {
-            const el = doc.createElement(tag);
-            for (const [name, value] of Object.entries(attrs)) {
-                el.setAttribute(name, value);
-            }
-            this.end.before(el);
-        }
     }
-}
-
-function keyOf(tag: 'meta' | 'link', attrs: HeadAttributes): string | undefined {
-    if (tag === 'meta') {
-        if (attrs.charset !== undefined) {
-            return 'meta\ncharset';
-        }
-        for (const name of ['name', 'property', 'http-equiv', 'itemprop']) {
-            if (attrs[name] !== undefined) {
-                return `meta\n${name}\n${attrs[name]}`;
-            }
-        }
-
-        return undefined;
-    }
-    const rel = attrs.rel?.toLowerCase();
-    if (rel === undefined) {
-        return undefined;
-    }
-
-    return rel === 'canonical' ? 'link\ncanonical' : `link\n${rel}\n${attrs.href ?? ''}`;
 }
 
 /** The document's head. Kept on `document.head`, so two copies of this module share it. */
-export const documentHead: DocumentHead = Reflect.get(document.head, DOCUMENT_HEAD) ?? new DocumentHead(document.head);
+export const documentHead: DocumentHead = Reflect.get(document.head, DOCUMENT_HEAD) ?? new DocumentHead();
 
 if (!Reflect.has(document.head, DOCUMENT_HEAD)) {
     Reflect.set(document.head, DOCUMENT_HEAD, documentHead);
