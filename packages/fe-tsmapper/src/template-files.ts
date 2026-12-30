@@ -218,9 +218,12 @@ export class EtsTemplateFile {
         // The type argument's components after the host's, so they take precedence.
         const components: ComponentReference[] = [...checked.host?.components ?? [], ...checked.template.components]
             .map((entry) => ({ key: entry.key, classRef: this._textOf(entry.value) }));
-        const gen = new TemplateCodeGenerator(out, { access: checked.access, components });
+        const { tag, text } = checked.template;
+        // As the runtime's `XHTML` and `SVG` decide: an svg snippet is parsed as HTML.
+        const xml = tag === 'xhtml' || (tag === 'svg' && text.text.slice(0, 4).toLowerCase() === '<svg');
+        const gen = new TemplateCodeGenerator(out, { access: checked.access, components, xml });
         gen.writePrelude(checked.hostType);
-        gen.writeNodes(new TemplateDocument(checked.template.text).nodes, []);
+        gen.writeNodes(new TemplateDocument(text).nodes, []);
         this.diagnostics.push(...gen.diagnostics);
         out.append('});\n');
     }

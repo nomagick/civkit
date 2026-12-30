@@ -110,7 +110,12 @@ Do not associate `.ets` with `typescript`, in the extension's place or in `files
 
 Type errors are TypeScript's own, placed on the template text.
 
-The mapper itself reports one error, `civ9001`, for expressions the runtime could not compile: syntax errors, statement lists such as `a(); b()`, or a `*model` target that cannot be assigned. TypeScript treats these as syntax errors. Until they are fixed, the file is not type-checked, and the project's semantic errors are not reported.
+The mapper itself reports two errors:
+
+- `civ9001`, for expressions the runtime could not compile: syntax errors, statement lists such as `a(); b()`, or a `*model` target that cannot be assigned.
+- `civ9002`, for an attribute, property or event binding whose name is written with capitals (`.fooBar`, `:ariaLabel`, `@myEvent`) in a template the runtime parses as HTML. HTML lower-cases attribute names, so `.fooBar` binds `foobar`. Write the name in kebab case (`.foo-bar`), which the runtime turns into camel case, or use an `xhtml` template. `xhtml` templates, and `svg` templates starting with `<svg`, are parsed as XML and are not reported.
+
+TypeScript treats these as syntax errors. Until they are fixed, the file is not type-checked, and the project's semantic errors are not reported.
 
 ## Limitations
 

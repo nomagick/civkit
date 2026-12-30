@@ -58,6 +58,8 @@ export interface EtsClass {
 }
 
 export interface EtsTemplate {
+    /** The tag function's name, as in `xhtml` for xhtml`...`. */
+    tag: string;
     /** The first type argument, the host, as in html<TaskItem>`...`. */
     typeArgument?: SourceRange;
     /** Child components from the second type argument, as in html<TaskList, { TaskItem: typeof TaskItem }>`...`. */
@@ -283,6 +285,7 @@ export class EtsSourceFile {
         }
 
         const read: EtsTemplate = {
+            tag: node.tag.text,
             typeArgument: typeArg ? { start: typeArg.getStart(), end: typeArg.end } : undefined,
             components: this._readComponentType(node.typeArguments?.[1]),
             literal: { start: template.getStart(), end: template.end },

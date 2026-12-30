@@ -5,6 +5,8 @@ import { SourceText, type DerivedPart, type SourceRange } from './source-text.ts
 export interface TemplateAttribute {
     /** The attribute name as the DOM reports it (lower-cased by the HTML parser). */
     name: string;
+    /** The name as written in the source, in its original case. */
+    writtenName: SourceText;
     /** The decoded value. */
     value: SourceText;
 }
@@ -201,7 +203,11 @@ export class TemplateDocument {
             const rawAttr = this.source.slice(loc.startOffset, loc.endOffset);
             const valueRange = attributeValueRange(rawAttr.text, name.length);
             const rawValue = valueRange ? rawAttr.slice(valueRange.start, valueRange.end) : rawAttr.slice(rawAttr.length);
-            attributes.push({ name, value: reconcile(rawValue, attr.value, DecodingMode.Attribute) });
+            attributes.push({
+                name,
+                writtenName: rawAttr.slice(0, name.length),
+                value: reconcile(rawValue, attr.value, DecodingMode.Attribute),
+            });
         }
         const children = elem.nodeName === 'template' ? [] : this._convertChildren(elem.childNodes);
         const loc = elem.sourceCodeLocation;

@@ -1,6 +1,6 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { EtsTemplateFile, HtmlTemplateFile, SpanMapKind, TypeScriptParser, DIAGNOSTIC_INVALID_EXPRESSION } from '@civkit/fe-tsmapper';
+import { EtsTemplateFile, HtmlTemplateFile, SpanMapKind, TypeScriptParser, DIAGNOSTIC_INVALID_EXPRESSION, DIAGNOSTIC_ATTRIBUTE_CASE } from '@civkit/fe-tsmapper';
 import { assertValidMappings, offsetOf, originalOffsetOf } from './helpers.ts';
 
 describe('HtmlTemplateFile', () => {
@@ -75,6 +75,20 @@ describe('HtmlTemplateFile', () => {
         ]);
     });
 
+    it('reports named bindings written with capitals, which HTML lower-cases', () => {
+        const content = '<p .fooBar="a" :aria-label="b" @@myEvent.stop="c()" *If="d" .innerHTML="e"></p>';
+        const result = transform(content);
+        assert.deepEqual(result.diagnostics?.map((d) => [d.code, d.start, d.length]), [
+            [DIAGNOSTIC_ATTRIBUTE_CASE, offsetOf(content, '.fooBar'), '.fooBar'.length],
+            [DIAGNOSTIC_ATTRIBUTE_CASE, offsetOf(content, '@@myEvent.stop'), '@@myEvent.stop'.length],
+            [DIAGNOSTIC_ATTRIBUTE_CASE, offsetOf(content, '.innerHTML'), '.innerHTML'.length],
+        ]);
+        assert.match(result.diagnostics![0].messageText, /'\.fooBar' is read as '\.foobar'.*Write '\.foo-bar' instead/);
+        assert.match(result.diagnostics![1].messageText, /Write '@@my-event\.stop' instead/);
+        // Kebab case cannot spell `innerHTML`.
+        assert.ok(!result.diagnostics![2].messageText.includes('Write'), result.diagnostics![2].messageText);
+    });
+
     it('follows the runtime: no text in *plain elements, nothing in <template>, no empty expressions', () => {
         const text = transform('<p *plain>{{ skipped }}<b>{{ kept }}</b></p><template>{{ inert }}</template><a :href="">x</a>').text;
         assert.ok(!text.includes('skipped'));
@@ -113,6 +127,23 @@ describe('EtsTemplateFile', () => {
         assert.equal(originalOffsetOf(result, virtualSecret), offsetOf(content, 'secret }}'));
         // The template text itself is left unmapped in the copy of the file: the check maps it.
         assert.equal(originalOffsetOf(result, content.indexOf('secret }}')), undefined);
+    });
+
+    it('reports capitalized bindings in html and svg snippets, not in xhtml or svg documents', () => {
+        const content = [
+            'class A {',
+            '    a = html`<p .fooBar="x"></p>`;',
+            '    b = svg`<rect :pathLength="x"/>`;',
+            '    c = xhtml`<p .fooBar="x"></p>`;',
+            '    d = svg`<svg><rect :pathLength="x"/></svg>`;',
+            '}',
+            '',
+        ].join('\n');
+        const result = transform(content);
+        assert.deepEqual(result.diagnostics?.filter((d) => d.code === DIAGNOSTIC_ATTRIBUTE_CASE).map((d) => d.start), [
+            offsetOf(content, '.fooBar'),
+            offsetOf(content, ':pathLength'),
+        ]);
     });
 
     it('checks a template of a class declared inside a function, in that function', () => {

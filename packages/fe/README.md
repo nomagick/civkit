@@ -19,6 +19,13 @@ Civ-FE is designed to address these issues, and provide a solid foundation for b
 - Surgical DOM-data binding and updating
 - Help with DOM, not hide from DOM
 
+## Binding Names Are Case-Insensitive in HTML Templates
+`html` templates are parsed as HTML, and HTML lower-cases attribute names. In a binding, `.fooBar="…"` sets `foobar`, `:ariaLabel` sets `arialabel`, and `@myEvent` listens for `myevent`. That is the HTML standard, not a Civ-FE bug.
+
+Write binding names in kebab case instead. Civ-FE turns them into camel case: `.foo-bar` sets `fooBar`, and `@my-event` listens for `myEvent`. For a name kebab case cannot spell, such as `innerHTML`, use an `xhtml` template, which is parsed as XML and keeps the case. So does an `svg` template that starts with `<svg`. An `svg` snippet without `<svg` is parsed as HTML.
+
+`@civkit/fe-tsmapper` reports a binding written with capitals in an HTML template (`civ9002`).
+
 ## AOT Compilation (Strict CSP)
 Civ-FE supports strict Content Security Policy (`script-src 'self'`, no `'unsafe-eval'`) with zero source file pollution and full support for dynamic/async templates.
 

@@ -1,4 +1,5 @@
 import { analyzeForExpression, collectScopeReferences, type ScopeReference } from '@civkit/fe-aot/expr';
+import { kebabCaseToCamelCase, toKebabCase } from '@civkit/fe/casing';
 import { stripTrailingSemicolon } from '@civkit/fe/jit';
 import { attrToTrait, type Traits } from '@civkit/fe/protocol';
 import { parseTemplateSpans } from '@civkit/fe/template-parser';
@@ -6,7 +7,7 @@ import { HOLE_MARKER } from './ets-source.ts';
 import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
 import { SpanMapFeature, type Diagnostic } from './protocol.ts';
 import type { SourceRange, SourceText } from './source-text.ts';
-import type { TemplateElement, TemplateNode } from './template-document.ts';
+import type { TemplateAttribute, TemplateElement, TemplateNode } from './template-document.ts';
 
 /**
  * How generated code reaches the component's members:
@@ -17,6 +18,10 @@ import type { TemplateElement, TemplateNode } from './template-document.ts';
 export type ScopeAccess = 'property' | 'element';
 
 export const DIAGNOSTIC_INVALID_EXPRESSION = 9001;
+export const DIAGNOSTIC_ATTRIBUTE_CASE = 9002;
+
+/** Traits whose attribute name carries a name of its own: an attribute, a property or an event. */
+const NAMED_TRAITS: ReadonlySet<string> = new Set(['attr', 'prop', 'event', 'documentEvent']);
 
 /** A child component the host resolves by tag name, as `@ResolveComponents({ [key]: <class> })` declares it. */
 export interface ComponentReference {
@@ -38,6 +43,11 @@ export interface TemplateCodeGeneratorOptions {
     access: ScopeAccess;
     /** The child components the host resolves. */
     components?: readonly ComponentReference[];
+    /**
+     * The runtime parses the template as XML (`xhtml`, or `svg` starting with `<svg`), which keeps
+     * the case of attribute names. Otherwise it parses it as HTML, which lower-cases them.
+     */
+    xml?: boolean;
 }
 
 /** Stands for the assigned value when a `*model` target is analyzed. */
@@ -68,6 +78,7 @@ interface ElementTrait {
 export class TemplateCodeGenerator {
     readonly diagnostics: Diagnostic[] = [];
     protected readonly access: ScopeAccess;
+    protected readonly xml: boolean;
     /** Component classes by upper-cased key. */
     protected readonly components = new Map<string, string>();
 
@@ -76,6 +87,7 @@ export class TemplateCodeGenerator {
         options: TemplateCodeGeneratorOptions,
     ) {
         this.access = options.access;
+        this.xml = options.xml ?? false;
         for (const { key, classRef } of options.components ?? []) {
             this.components.set(key.toUpperCase(), classRef);
         }
@@ -207,6 +219,9 @@ export class TemplateCodeGenerator {
             const trait = attrToTrait(attr.name, expr.text);
             if (trait) {
                 traits.push({ trait, expr });
+                if (!this.xml && NAMED_TRAITS.has(trait[0]) && attr.writtenName.text !== attr.name) {
+                    this._reportCase(attr);
+                }
             }
         }
 
@@ -345,6 +360,25 @@ export class TemplateCodeGenerator {
             cursor = ref.end;
         }
         this.out.appendSource(expr.slice(cursor, range.end), { features: TEMPLATE_FEATURES });
+    }
+
+    /**
+     * A named binding written with capitals in an HTML template: the parser lower-cases it, so
+     * `.fooBar` binds `foobar`. Kebab case is turned into camel case, where it can spell the name.
+     */
+    protected _reportCase(attr: TemplateAttribute) {
+        const written = attr.writtenName.text;
+        const kebab = toKebabCase(written);
+        const fix = kebabCaseToCamelCase(kebab) === written ?
+            `Write '${kebab}' instead, or use an xhtml template, which keeps their case.` :
+            'Use an xhtml template, which keeps their case.';
+        const at = attr.writtenName.originalRange(0, attr.writtenName.length);
+        this.diagnostics.push({
+            messageText: `'${written}' is read as '${attr.name}': HTML lower-cases attribute names. ${fix}`,
+            start: at.start,
+            length: at.end - at.start,
+            code: DIAGNOSTIC_ATTRIBUTE_CASE,
+        });
     }
 
     protected _reportInvalid(expr: SourceText, err: unknown) {
