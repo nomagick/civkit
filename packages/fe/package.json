@@ -29,11 +29,7 @@
         "./dom-template": "./build/lib/dom-template.js",
         "./dom": "./build/dom.js",
         "./error": "./build/error.js",
-        "./async-service": "./build/lib/async-service.js",
-        "./coercible": "./build/lib/coercible.js",
-        "./coercible-utils": "./build/lib/coercible-utils.js",
         "./logger": "./build/lib/logger.js",
-        "./property-injector": "./build/lib/property-injector.js",
         "./errors": "./build/lib/errors.js",
         "./history": "./build/lib/history.js",
         "./head": "./build/lib/head.js",
@@ -43,13 +39,14 @@
         "./hmr": "./build/hmr.js"
     },
     "scripts": {
-        "test": "tsc -p tests/tsconfig.json && node --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"
+        "test": "tsc -p tests/tsconfig.json && node --conditions=browser --no-webstorage --import ./tests/setup.js --test '.test-build/**/*.test.js'"
     },
     "devDependencies": {
         "@types/jsdom": "^20.0.1",
         "jsdom": "^20.0.3"
     },
     "peerDependencies": {
+        "@civkit/core": "^1.0.0",
         "reflect-metadata": "^0.2.2"
     },
     "engines": {

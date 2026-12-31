@@ -1,5 +1,6 @@
 export * from './async-service';
 export * from './defer';
+export * from './errors';
 export * from './fswalk';
 export * from './hash';
 

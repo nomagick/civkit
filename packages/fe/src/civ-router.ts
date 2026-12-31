@@ -1,7 +1,7 @@
-import { TrieRouter } from './lib/trie-router.ts';
+import { TrieRouter } from '@civkit/core/trie-router';
 import { CivComponent, isCivComponent } from './civ-component.ts';
 import { DomConstructionTaskType, NodeGroupToggleTask } from './dom.ts';
-import { setImmediate } from './lib/lang.ts';
+import { setImmediate } from '@civkit/core/platform';
 
 let serial = 0;
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
@@ -232,11 +232,8 @@ export abstract class CivRouter extends CivComponent {
             this._setConstruction(task, task);
             this._digestTasks();
 
-            return new Promise<void>((resolve, _reject) => {
-                window.addEventListener('tick', () => {
-                    resolve();
-                }, { once: true });
-            });
+            // The digest above runs in the pending setImmediate() batch: this resolves after it.
+            return new Promise<void>((resolve) => setImmediate(resolve));
         };
 
         let loadProcedure: () => Promise<CivComponent | typeof CivComponent> = () => Promise.resolve(route.component as CivComponent | typeof CivComponent);

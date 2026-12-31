@@ -1391,8 +1391,8 @@ export class JSONAccumulation extends Transform {
             return;
         }
 
-        const [curPtr, leftInStack] = this.offsetMetaTrie.seek(...this.ptrPath);
-        if (leftInStack.length === 0) {
+        const { found, ptr: curPtr } = this.offsetMetaTrie.seek(...this.ptrPath);
+        if (found) {
             curPtr.payload ??= {} as any;
             curPtr.payload!.startOffset ??= offsetMeta.offset;
             curPtr.payload!.startByteOffset ??= offsetMeta.byteOffset;
@@ -1642,9 +1642,9 @@ export class OffsetQueryCompanion {
     }
 
     queryPath(...path: string[]) {
-        const [node, remains] = this.trie.seek(...path);
+        const { found, ptr: node } = this.trie.seek(...path);
 
-        if (remains.length === 0) {
+        if (found) {
             return node.payload;
         }
 

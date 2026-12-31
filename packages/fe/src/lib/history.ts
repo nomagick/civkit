@@ -1,4 +1,4 @@
-import { EventEmitter } from './event-emitter.ts';
+import { EventEmitter } from '@civkit/core/event-emitter';
 
 const HISTORY_EVENTS = Symbol.for('civkit:historyEvents');
 

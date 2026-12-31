@@ -62,7 +62,7 @@ describe('@runOnce', () => {
     });
 
     it('renames the decorated method and rejects non-method targets', () => {
-        assert.equal(O.prototype.compute.name, 'runOnceDecoratedCompute');
+        assert.equal(O.prototype.compute.name, 'runOncePerInstanceDecoratedCompute');
         assert.throws(() => runOnce()({}, 'x', { value: 1 }), /Invalid use of runOnce/);
     });
 });

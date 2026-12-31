@@ -21,6 +21,7 @@
         "./abstract/sub-process": "./build/civ-abstract/sub-process.js",
         "./lib": "./build/lib/index.js",
         "./decorators": "./build/decorators/index.js",
+        "./decorators/*": "./build/decorators/*.js",
         "./utils": "./build/utils/index.js",
         "./coercible": "./build/lib/coercible/index.js",
         "./auto-castable": "./build/lib/coercible/index.js",
@@ -30,6 +31,22 @@
         "./cryptology": "./build/lib/cryptology.js",
         "./dns": "./build/lib/custom-lookup.js",
         "./defer": "./build/lib/defer.js",
+        "./errors": "./build/lib/errors.js",
+        "./event-emitter": "./build/lib/event-emitter.js",
+        "./platform": {
+            "browser": {
+                "types": "./build/browser/platform.d.ts",
+                "default": "./build/browser/platform.js"
+            },
+            "node": {
+                "types": "./build/node/platform.d.ts",
+                "default": "./build/node/platform.js"
+            },
+            "default": {
+                "types": "./build/browser/platform.d.ts",
+                "default": "./build/browser/platform.js"
+            }
+        },
         "./finalizer": "./build/lib/finalizer-service.js",
         "./fswalk": "./build/lib/fswalk.js",
         "./hash": "./build/lib/hash.js",
@@ -66,6 +83,67 @@
         "./vectorize": "./build/utils/vectorize.js",
         "./watch-tailer": "./build/utils/watch-tailer.js",
         "./which": "./build/utils/which.js"
+    },
+    "imports": {
+        "#platform": {
+            "browser": {
+                "types": "./build/browser/platform.d.ts",
+                "default": "./build/browser/platform.js"
+            },
+            "node": {
+                "types": "./build/node/platform.d.ts",
+                "default": "./build/node/platform.js"
+            },
+            "default": {
+                "types": "./build/browser/platform.d.ts",
+                "default": "./build/browser/platform.js"
+            }
+        },
+        "#logger-env": {
+            "browser": {
+                "types": "./build/browser/logger-env.d.ts",
+                "default": "./build/browser/logger-env.js"
+            },
+            "node": {
+                "types": "./build/node/logger-env.d.ts",
+                "default": "./build/node/logger-env.js"
+            },
+            "default": {
+                "types": "./build/browser/logger-env.d.ts",
+                "default": "./build/browser/logger-env.js"
+            }
+        },
+        "#lang": {
+            "browser": {
+                "types": "./build/browser/lang.d.ts",
+                "default": "./build/browser/lang.js"
+            },
+            "node": {
+                "types": "./build/node/lang.d.ts",
+                "default": "./build/node/lang.js"
+            },
+            "default": {
+                "types": "./build/browser/lang.d.ts",
+                "default": "./build/browser/lang.js"
+            }
+        },
+        "#coercible-env": {
+            "browser": {
+                "types": "./build/browser/coercible-env.d.ts",
+                "default": "./build/browser/coercible-env.js"
+            },
+            "node": {
+                "types": "./build/node/coercible-env.d.ts",
+                "default": "./build/node/coercible-env.js"
+            },
+            "default": {
+                "types": "./build/browser/coercible-env.d.ts",
+                "default": "./build/browser/coercible-env.js"
+            }
+        }
+    },
+    "scripts": {
+        "test": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.browser.json"
     },
     "dependencies": {
         "@types/lodash": "^4.17.28",

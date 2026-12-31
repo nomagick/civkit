@@ -10,12 +10,12 @@ import { CivRouter } from "./civ-router.ts";
 import { RegistryRouter, type RouteEntry } from "./civ-registry-router.ts";
 import { ComponentRenderTask, DomMaintenanceTaskType, NodeGroupToggleTask } from "./dom.ts";
 import { REACTIVE_TEMPLATE_DOM, REACTIVE_TEMPLATE_IDENTIFIER, REACTIVE_TEMPLATE_SHEET, identify, templateSourcesOf } from "./lib/dom-template.ts";
-import { mixin } from "./lib/lang.ts";
+import { mixin } from "@civkit/core/lang";
 import { RouteRegistry, type RouteComponentClass } from "./lib/route-registry.ts";
-import { resetRunOnce } from "./lib/once.ts";
+import { resetRunOnce } from "@civkit/core/decorators/once";
 import { unwrap } from "./lib/reactive-kit.ts";
 import { REACTIVE_CFG, REACTIVE_KIT } from "./lib/reactive.ts";
-import { TrieNode } from "./lib/trie.ts";
+import { TrieNode } from "@civkit/core/trie";
 import { componentFlagClass } from "./protocol.ts";
 
 type ComponentClass = typeof CivComponent;

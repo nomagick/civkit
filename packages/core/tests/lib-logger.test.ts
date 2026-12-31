@@ -7,7 +7,7 @@ import { AbstractLogger } from '@civkit/core/logger';
 import { defaultAsyncContext } from '@civkit/core/async-context';
 
 class Logger extends AbstractLogger {
-    _targetStream!: Writable;
+    override _targetStream!: Writable;
 }
 
 function sink() {

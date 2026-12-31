@@ -398,6 +398,34 @@ describe('Coercible.from with @Prop', () => {
         }));
     });
 
+    it('path takes lodash-style brackets and quoted keys, an exact key first', () => {
+        class Dto extends Coercible {
+            @Prop('items[1].name')
+            second?: string;
+
+            @Prop('meta["a.b"].c')
+            quoted?: number;
+
+            @Prop("list[0]['x']")
+            single?: string;
+
+            @Prop('a.b')
+            exact?: string;
+        }
+        const r = Dto.from({
+            items: [{ name: 'first' }, { name: 'second' }],
+            meta: { 'a.b': { c: '3' } },
+            list: [{ x: 'y' }],
+            'a.b': 'exact key',
+            a: { b: 'deep' },
+        });
+        assert.equal(r.second, 'second');
+        assert.equal(r.quoted, 3);
+        assert.equal(r.single, 'y');
+        assert.equal(r.exact, 'exact key');
+        assert.equal(Dto.from({ items: [] }).second, undefined);
+    });
+
     it('union types via type array', () => {
         class Dto extends Coercible {
             @Prop({ type: [Number, Boolean] })

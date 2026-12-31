@@ -1,0 +1,36 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "composite": false,
+        "noEmit": true,
+        "declaration": false,
+        "declarationMap": false,
+        "module": "preserve",
+        "customConditions": ["browser"],
+        "lib": ["es2022", "DOM", "DOM.Iterable"],
+        "types": []
+    },
+    "include": [],
+    "files": [
+        "src/browser/platform.ts",
+        "src/browser/lang.ts",
+        "src/browser/coercible-env.ts",
+        "src/browser/logger-env.ts",
+        "src/lib/event-emitter.ts",
+        "src/lib/async-service.ts",
+        "src/lib/logger.ts",
+        "src/lib/coercible/index.ts",
+        "src/lib/errors.ts",
+        "src/lib/defer.ts",
+        "src/lib/trie-router.ts",
+        "src/utils/trie.ts",
+        "src/utils/lang.ts",
+        "src/utils/property-injector.ts",
+        "src/decorators/per-tick.ts",
+        "src/decorators/once.ts",
+        "src/decorators/debounce.ts",
+        "src/decorators/retry.ts",
+        "src/decorators/throttle.ts",
+        "src/decorators/max-concurrency.ts"
+    ]
+}

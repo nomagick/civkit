@@ -1,7 +1,13 @@
 import 'reflect-metadata';
 import { isConstructor, chainEntriesSimple } from '../../utils/lang';
+import { get, isObjectLike, isPlainObject, omit } from '#coercible-env';
 
-import _ from 'lodash';
+/**
+ * `@Prop` classes whose `.from(input)` coerces untrusted input into a real instance, throwing `CoercionError` on mismatch.
+ *
+ * Runs in Node.js and browsers: lodash on Node.js, small lodash-free helpers in browsers (`#coercible-env`).
+ * `Buffer` is only coerced where it exists.
+ */
 
 export const AUTO_CONSTRUCTOR_SYMBOL = Symbol('AutoConstructor');
 export const COERCIBLE_OPTIONS_SYMBOL = Symbol('Coercible options');
@@ -66,9 +72,9 @@ export function autoConstructor(
 
     if (this[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL]) {
         const additionalConf = this[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL];
-        if (additionalConf?.dictOf && _.isObjectLike(input)) {
+        if (additionalConf?.dictOf && isObjectLike(input)) {
             const namedEntryKeys = entryVecs.map(([k]) => k);
-            const dict = inputSingle(undefined, _.omit(input, ...namedEntryKeys), undefined, additionalConf, this);
+            const dict = inputSingle(undefined, omit(input, ...namedEntryKeys), undefined, additionalConf, this);
 
             Object.assign(instance, dict);
         }
@@ -363,12 +369,6 @@ export function castToType(ensureTypes: any[], inputProp: any) {
                 break;
             }
 
-            case Buffer: {
-                val = Buffer.from(inputProp);
-
-                break theLoop;
-            }
-
             case null: {
                 val = null;
 
@@ -382,6 +382,13 @@ export function castToType(ensureTypes: any[], inputProp: any) {
             }
 
             default: {
+                const NodeBuffer = (globalThis as any).Buffer;
+                if (NodeBuffer && typeShouldBe === NodeBuffer) {
+                    val = NodeBuffer.from(inputProp);
+
+                    break theLoop;
+                }
+
                 let isInstance: boolean;
                 try {
                     isInstance = inputProp instanceof typeShouldBe;
@@ -476,7 +483,7 @@ export function inputSingle<T>(
     const propName = prop?.toString() || '';
     const accessText = access ? access.toString() : '';
 
-    const inputProp = access === undefined ? input : _.get(input, access);
+    const inputProp = access === undefined ? input : get(input, access);
 
     if (config.arrayOf) {
         isArray = true;
@@ -512,7 +519,7 @@ export function inputSingle<T>(
             if (Array.isArray(config.default)) {
                 return [...config.default];
             }
-            if (_.isPlainObject(config.default)) {
+            if (isPlainObject(config.default)) {
                 return { ...config.default };
             }
 
@@ -544,7 +551,7 @@ export function inputSingle<T>(
             if (Array.isArray(config.default)) {
                 return [...config.default];
             }
-            if (_.isPlainObject(config.default)) {
+            if (isPlainObject(config.default)) {
                 return { ...config.default };
             }
 
@@ -731,7 +738,7 @@ export function inputSingle<T>(
 
         const dictInput = inputProp;
 
-        if (!_.isObjectLike(dictInput)) {
+        if (!isObjectLike(dictInput)) {
             return {};
         }
 
@@ -1074,7 +1081,7 @@ function errorMessageOf(err: Error) {
 
 export function __patchTypesEnumToSet(classes: any[]) {
     return classes.map((x) => {
-        if (_.isPlainObject(x)) {
+        if (isPlainObject(x)) {
             // Its enum.
             return enumToSet(x);
         } else if (x instanceof Set) {
@@ -1093,7 +1100,7 @@ export function __patchPropOptionsEnumToSet<T = any>(options: PropOptions<T>, de
         const attrVal = options[attr];
         if (Array.isArray(attrVal)) {
             options[attr] = attrVal.map((x: unknown) => {
-                if (_.isPlainObject(x)) {
+                if (isPlainObject(x)) {
                     // Its enum.
                     return enumToSet(x as object);
                 } else if (x instanceof Set) {
@@ -1102,7 +1109,7 @@ export function __patchPropOptionsEnumToSet<T = any>(options: PropOptions<T>, de
 
                 return x;
             });
-        } else if (_.isPlainObject(attrVal)) {
+        } else if (isPlainObject(attrVal)) {
             // Its enum.
             options[attr] = enumToSet(attrVal, designType);
         } else if (attrVal instanceof Set) {

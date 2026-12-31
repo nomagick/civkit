@@ -41,13 +41,13 @@ describe('TrieNode', () => {
         assert.equal(abc.parent, ab);
         assert.equal(root.insert('a', 'b'), ab);
         assert.equal(ab.payload, 42);
-        assert.equal(root.children.size, 1);
+        assert.equal(root.children?.size, 1);
     });
 
     it('insert() with no series returns the node itself', () => {
         const root = new TrieNode('x');
         assert.equal(root.insert(), root);
-        assert.equal(root.children.size, 0);
+        assert.equal(root.children, undefined);
     });
 
     it('supports non-string keys', () => {
@@ -71,26 +71,30 @@ describe('TrieNode', () => {
 
     it('seek() returns the deepest matched node and the unmatched remainder', () => {
         const root = buildSample();
-        const [n1, rest1] = root.seek('a', 'b', 'c');
-        assert.deepEqual(n1.fullPath, ['', 'a', 'b', 'c']);
-        assert.deepEqual(rest1, []);
+        const r1 = root.seek('a', 'b', 'c');
+        assert.equal(r1.found, true);
+        assert.deepEqual(r1.ptr.fullPath, ['', 'a', 'b', 'c']);
+        assert.deepEqual(r1.deviation, []);
 
-        const [n2, rest2] = root.seek('a', 'b', 'x', 'y');
-        assert.deepEqual(n2.fullPath, ['', 'a', 'b']);
-        assert.deepEqual(rest2, ['x', 'y']);
+        const r2 = root.seek('a', 'b', 'x', 'y');
+        assert.equal(r2.found, false);
+        assert.deepEqual(r2.ptr.fullPath, ['', 'a', 'b']);
+        assert.deepEqual(r2.deviation, ['x', 'y']);
 
-        const [n3, rest3] = root.seek('nope');
-        assert.equal(n3, root);
-        assert.deepEqual(rest3, ['nope']);
+        const r3 = root.seek('nope');
+        assert.equal(r3.found, false);
+        assert.equal(r3.ptr, root);
+        assert.deepEqual(r3.deviation, ['nope']);
 
-        const [n4, rest4] = root.seek();
-        assert.equal(n4, root);
-        assert.deepEqual(rest4, []);
+        const r4 = root.seek();
+        assert.equal(r4.found, true);
+        assert.equal(r4.ptr, root);
+        assert.deepEqual(r4.deviation, []);
     });
 
     it('ancestors() yields parents from nearest to root', () => {
         const root = buildSample();
-        const [c] = root.seek('a', 'b', 'c');
+        const { ptr: c } = root.seek('a', 'b', 'c');
         assert.deepEqual([...c.ancestors()].map((x) => x.key), ['b', 'a', '']);
         assert.deepEqual([...root.ancestors()], []);
     });
@@ -108,7 +112,7 @@ describe('TrieNode', () => {
 
     it('traverse() on a sub-node is scoped to that subtree', () => {
         const root = buildSample();
-        const [a] = root.seek('a');
+        const { ptr: a } = root.seek('a');
         assert.deepEqual([...a.traverse('bfs')].map((x) => x.key), ['a', 'b', 'd', 'c']);
     });
 });

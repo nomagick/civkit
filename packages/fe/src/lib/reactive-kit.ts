@@ -1,5 +1,5 @@
-import { isPrimitiveLike } from "./lang.ts";
-import { EventEmitter } from "./event-emitter.ts";
+import { isPrimitiveLike } from "@civkit/core/lang";
+import { EventEmitter } from "@civkit/core/event-emitter";
 
 function isObject(obj: any) {
     if ((typeof obj) === 'object' && obj !== null) {
@@ -215,6 +215,7 @@ export class ReactiveKit<T extends object = any> extends EventEmitter {
 
         const mangle = <T extends typeof methodsToPatch[number]>(method: T) => {
             const original: Function = Array.prototype[method];
+            // eslint-disable-next-line @typescript-eslint/no-this-alias
             const rk = this;
             const mangled = function (this: Array<any>, ...args: Parameters<unknown[][T]>): ReturnType<unknown[][T]> {
                 const origVal = globalProxyRevMap.get(this) || this;

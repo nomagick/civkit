@@ -17,7 +17,7 @@ describe('AbstractLogger (browser)', () => {
     it('init() defaults the sink to the pretty console sink', () => {
         const l = new Logger();
         l.init();
-        assert.ok(l._targetSink instanceof ConsoleLogSink);
+        assert.ok(l._targetStream instanceof ConsoleLogSink);
     });
 
     it('log() joins string parts into message and merges bindings and objects', () => {

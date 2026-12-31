@@ -1,6 +1,6 @@
 import { REACTIVE_KIT, ReactivityHost } from "./reactive.ts";
 import { ReactiveKit } from "./reactive-kit.ts";
-import { wrapPerNextTick } from "./tick.ts";
+import { wrapPerNextTick } from "@civkit/core/decorators/per-tick";
 
 export function getReactiveStorage<T extends object = Record<string, any>>(
     storageKey: string,

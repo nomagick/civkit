@@ -1,4 +1,3 @@
-import _ from 'lodash';
 import {
     AdditionalPropOptions, Also, Coercible, CoercibleMetaClass,
     COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL, COERCIBLE_OPTIONS_SYMBOL,
@@ -6,6 +5,7 @@ import {
     CoercionError, NOT_RESOLVED,
 } from './coercible';
 import { chainEntriesDesc, chainEntriesSimple, isPrimitiveType, reverseObjectKeys } from '../../utils/lang';
+import { cloneDeep, get, merge, omit, uniq } from '#coercible-env';
 
 export type MangledConstructor<T extends Constructor<any>, F> = {
     [k in keyof T]: T[k];
@@ -51,13 +51,13 @@ export function Combine<T extends typeof CoercibleMetaClass[]>(
         Object.assign(opts, reverseObjectKeys(partialOpts));
 
         const sourceOpts: InternalAdditionalPropOptions<unknown> = (cls as any)?.[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL] || {};
-        _.merge(extOpts, _.cloneDeep(_.omit(sourceOpts, 'type', 'arrayOf', 'dictOf', 'openapi', 'desc')));
+        merge(extOpts, cloneDeep(omit(sourceOpts, 'type', 'arrayOf', 'dictOf', 'openapi', 'desc')));
         if (sourceOpts.desc) {
             extOpts.desc = extOpts.desc ? `${extOpts.desc}\n\n${sourceOpts.desc}` : sourceOpts.desc;
         }
-        const openapiConf = _.get(sourceOpts, 'openapi') || _.get(sourceOpts, 'ext.openapi');
+        const openapiConf = get(sourceOpts, 'openapi') || get(sourceOpts, 'ext.openapi');
         if (openapiConf) {
-            extOpts.openapi = _.mergeWith(extOpts.openapi || {}, _.cloneDeep(openapiConf), (v1, v2, key) => {
+            extOpts.openapi = merge(extOpts.openapi || {}, cloneDeep(openapiConf), (v1, v2, key) => {
                 if (key === 'desc' || key === 'description') {
                     if (v1 && v2) {
                         return `${v1}\n\n${v2}`;
@@ -76,9 +76,9 @@ export function Combine<T extends typeof CoercibleMetaClass[]>(
                 extOpts[prop] = arrOpts;
             } else if (Array.isArray(extOpts[prop])) {
                 extOpts[prop].push(...arrOpts);
-                extOpts[prop] = _.uniq([...extOpts[prop], ...arrOpts]);
+                extOpts[prop] = uniq([...extOpts[prop], ...arrOpts]);
             } else {
-                extOpts[prop] = _.uniq([extOpts[prop], ...arrOpts]);
+                extOpts[prop] = uniq([extOpts[prop], ...arrOpts]);
             }
         }
 
@@ -454,10 +454,16 @@ const NAME_FINALIZATION_REGISTRY = new FinalizationRegistry((x: string) => {
 let trackCounter = 1n;
 
 function hexRepresent(n: bigint) {
-    const buff = Buffer.alloc(8);
-    buff.writeBigUInt64LE(n);
+    // 8 bytes little-endian, trailing zero bytes trimmed.
+    const bytes: number[] = [];
+    for (let i = 0n; i < 8n; i++) {
+        bytes.push(Number((n >> (8n * i)) & 0xffn));
+    }
+    while (bytes.length && bytes[bytes.length - 1] === 0) {
+        bytes.pop();
+    }
 
-    return `0x${buff.toString('hex')}`.replace(/(00)+$/, '');
+    return `0x${bytes.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
 }
 export function describeType(x: any) {
     if (!x) {

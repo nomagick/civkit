@@ -25,7 +25,7 @@ export function isDevelopmentEnv(env: string | undefined = process.env['NODE_ENV
 export abstract class AbstractPinoLogger extends AbstractLogger {
     abstract loggerOptions: pino.LoggerOptions;
     logger!: pino.Logger;
-    _targetStream!: PinoTargetStream;
+    override _targetStream!: PinoTargetStream;
 
     prettyOptions: PrettyOptions = {
         singleLine: true,

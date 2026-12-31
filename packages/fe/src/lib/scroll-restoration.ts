@@ -1,5 +1,5 @@
 import { historyEvents } from './history.ts';
-import { setImmediate } from './lang.ts';
+import { setImmediate } from '@civkit/core/platform';
 
 const SCROLL_RESTORATION = Symbol.for('civkit:scrollRestoration');
 /** The key of an entry's id, in its state. */

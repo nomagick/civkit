@@ -58,6 +58,7 @@ export function Reactive<T extends ReactivityHost>(...args: unknown[]) {
     };
 
     if (args.length >= 2) { 
+        // eslint-disable-next-line prefer-spread
         return reactiveDecorator.apply(null, args as [T, string, PropertyDescriptor | undefined]);
     }
 

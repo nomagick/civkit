@@ -2,13 +2,15 @@ import { Defer, Deferred } from '../lib/defer';
 
 let i = 1;
 
+const wm = new WeakMap<any, WeakMap<any, DebounceConf>>();
+
 interface DebounceConf {
     initAt?: number;
     timer?: ReturnType<typeof setTimeout>;
     deferred?: Deferred<any>;
 }
 
-function resetTimer(this: any, conf: DebounceConf, func: Function, argv: any, waitMs: number) {
+function resetTimer(this: unknown, conf: DebounceConf, func: Function, argv: unknown[], waitMs: number) {
     if (conf.timer) {
         clearTimeout(conf.timer);
     }
@@ -32,7 +34,7 @@ function resetTimer(this: any, conf: DebounceConf, func: Function, argv: any, wa
 }
 
 export function debounce(waitMs: number = 1000, maxWait: number = Infinity) {
-    return function debounceDecorator(_target: any, _propName: string | symbol, propDesc: PropertyDescriptor) {
+    return function debounceDecorator(_target: unknown, _propName: string | symbol, propDesc: PropertyDescriptor) {
         const debounceSymbol = Symbol(`DEBOUNCE:${i++}`);
         const func: Function = propDesc.value;
 
@@ -40,15 +42,21 @@ export function debounce(waitMs: number = 1000, maxWait: number = Infinity) {
             throw new Error('Invalid use of debounce decorator');
         }
 
-        function newFunc(this: any, ...argv: any[]) {
-            if (!this[debounceSymbol]) {
-                this[debounceSymbol] = {
+        function newFunc(this: unknown, ...argv: unknown[]) {
+            let wm2 = wm.get(this);
+            if (!wm2) {
+                wm2 = new WeakMap<any, any>();
+                wm.set(this, wm2);
+            }
+            let conf = wm2.get(debounceSymbol);
+            if (!conf) {
+                conf = {
                     initAt: undefined,
                     timer: undefined,
                     deferred: undefined,
                 } as DebounceConf;
+                wm2.set(debounceSymbol, conf);
             }
-            const conf: DebounceConf = this[debounceSymbol];
             if (conf.timer && conf.deferred && conf.initAt !== undefined) {
                 // Join the pending batch, but never let it fire later than initAt + maxWait.
                 const remaining = maxWait - (Date.now() - conf.initAt);

@@ -57,11 +57,11 @@ describe('TrieRouter', () => {
         assert.deepEqual(r.match('/x/9'), [['arr', { id: '9' }]]);
     });
 
-    it('captures :param segments into props (only after the next tick)', async () => {
+    it('captures :param segments into props, right after register()', async () => {
         const r = new TrieRouter<string>();
         r.register('/users/:id/posts/:postId', 'post');
-        // Not yet processed.
-        assert.deepEqual(r.match('/users/1/posts/2'), []);
+        // match() prepares the routes registered in this tick on demand.
+        assert.deepEqual(r.match('/users/1/posts/2'), [['post', { id: '1', postId: '2' }]]);
         await tick();
         assert.deepEqual(r.match('/users/1/posts/2'), [['post', { id: '1', postId: '2' }]]);
         assert.deepEqual(r.match('/users/1/posts'), []);

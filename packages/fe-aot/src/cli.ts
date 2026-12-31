@@ -7,10 +7,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const FE_SPECIFIER = /^@civkit\/fe(\/|$)/;
+const CORE_SPECIFIER = /^@civkit\/core(\/|$)/;
 
 function registerModuleResolver(resolveExtensionless: boolean): void {
     registerHooks({
-        resolve(specifier, context, nextResolve) {
+        resolve(specifier, inputContext, nextResolve) {
+            // Components run as in a browser (on jsdom): core's `#` imports and conditional exports take their browser
+            // side. Only there, so that jsdom and the rest of Node.js-side dependencies resolve as usual.
+            const context = (specifier.startsWith('#') || CORE_SPECIFIER.test(specifier)) && !inputContext.conditions?.includes('browser') ?
+                { ...inputContext, conditions: [...(inputContext.conditions ?? []), 'browser'] } :
+                inputContext;
             if (!context.conditions?.includes('require') && FE_SPECIFIER.test(specifier)) {
                 try {
                     return nextResolve(specifier, context);

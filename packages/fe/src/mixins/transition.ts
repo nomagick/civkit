@@ -1,5 +1,5 @@
 
-import { setImmediate } from "../lib/lang.ts";
+import { setImmediate } from "@civkit/core/platform";
 import { attachedEventName, detachEventName } from "../protocol.ts";
 
 export interface TransitionConfig {

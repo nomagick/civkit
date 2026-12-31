@@ -1,10 +1,10 @@
 import 'reflect-metadata';
-import { CoercionError, inputSingle, isCoercibleClass, __patchPropOptionsEnumToSet, type PropOptions } from './coercible.ts';
+import { CoercionError, inputSingle, isCoercibleClass, __patchPropOptionsEnumToSet, type PropOptions } from '@civkit/core/coercible';
 import { ApplicationError, ParamValidationError } from './errors.ts';
-import { EventEmitter } from './event-emitter.ts';
-import { NATIVE_CLASS_PROTOTYPES } from './lang.ts';
-import { perNextTick } from './tick.ts';
-import { TrieRouter } from './trie-router.ts';
+import { EventEmitter } from '@civkit/core/event-emitter';
+import { NATIVE_CLASS_PROTOTYPES } from '@civkit/core/lang';
+import { perNextTick } from '@civkit/core/decorators/per-tick';
+import { TrieRouter } from '@civkit/core/trie-router';
 
 export const ROUTE_REFLECT = Symbol('RouteReflect');
 

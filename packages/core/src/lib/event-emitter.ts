@@ -10,6 +10,7 @@ export class EventEmitter extends EventTarget {
 
     addListener(event: string, listener: (...args: any[]) => void): this {
         const controller = new AbortController();
+        // eslint-disable-next-line @typescript-eslint/no-this-alias
         const expectedTgt = this;
         const wrapper: EventListener = function (this: EventEmitter, e) {
             if (e.target !== expectedTgt) {
@@ -128,6 +129,7 @@ export function mixinEventEmitter<T extends typeof EventTarget>(Base: T): T & { 
 
         addListener(event: string, listener: (...args: any[]) => void): this {
             const controller = new AbortController();
+            // eslint-disable-next-line @typescript-eslint/no-this-alias
             const expectedTgt = this;
             const wrapper: EventListener = function (this: EventEmitter, e) {
                 if (e.target !== expectedTgt) {

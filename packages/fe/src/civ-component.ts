@@ -1,4 +1,4 @@
-import { runOncePerClass } from "./lib/once.ts";
+import { runOncePerClass } from "@civkit/core/decorators/once";
 import { INJECTED_NS_PREFIX, REACTIVE_TEMPLATE_DOM, REACTIVE_TEMPLATE_SHEET, ReactiveTemplateMixin, identify, mangleSelectorText } from "./lib/dom-template.ts";
 import { activateReactivity, initReactivity, REACTIVE_KIT, ReactivityHost } from "./lib/reactive.ts";
 import {
@@ -16,12 +16,12 @@ import {
     ModelSyncTask,
     NodeReplaceTask, PropSyncTask, SetPropTask, SubtreeRenderTask, SubtreeToggleTask, TplSyncTask
 } from "./dom.ts";
-import { TrieNode } from "./lib/trie.ts";
+import { TrieNode } from "@civkit/core/trie";
 import { ReactiveAttrMixin, setupAttrObserver } from "./lib/attr.ts";
-import { EVENT_EMITTER_REVOKERS, EventEmitter } from "./lib/event-emitter.ts";
-import { perNextTick } from "./lib/tick.ts";
+import { EVENT_EMITTER_REVOKERS, EventEmitter } from "@civkit/core/event-emitter";
+import { perNextTick } from "@civkit/core/decorators/per-tick";
 import { unwrap } from "./lib/reactive-kit.ts";
-import { isPrimitiveLike, mixin } from "./lib/lang.ts";
+import { isPrimitiveLike, mixin } from "@civkit/core/lang";
 import { CivFeError } from "./error.ts";
 import { mixins } from "./mixins/index.ts";
 

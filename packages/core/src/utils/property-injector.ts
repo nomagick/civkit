@@ -1,7 +1,22 @@
+import 'reflect-metadata';
 
-import type { container as DIContainer, InjectionToken } from 'tsyringe';
+/**
+ * What a DI container is to civ-fe: anything that can resolve a token to an instance, which is all
+ * `tsyringe`'s `container` is used for here. civ-fe does not depend on tsyringe itself.
+ */
+export interface DIContainer {
+    resolve<T>(token: any): T;
+}
 
-export function propertyInjectorFactory(container: typeof DIContainer) {
+export type InjectionToken<T = any> = (new (...args: any[]) => T) | string | symbol | { [k: string]: any; } | T;
+
+/**
+ * Mints an `@InjectProperty(token?)` decorator bound to a container, for property injection into classes the
+ * container does not construct (Coercible DTOs and the like). The token defaults to the property's declared type
+ * (via `reflect-metadata`'s `design:type`). The instance is resolved once, when the class is defined, and set on the
+ * prototype.
+ */
+export function propertyInjectorFactory(container: DIContainer) {
 
     return function injectionDecorator<T = any>(token?: InjectionToken<T>) {
         return function injectionDecoratorFunc(tgt: any, key: string | symbol) {

@@ -1,5 +1,10 @@
 let i = 1;
 
+const wm = new WeakMap<any, WeakMap<any, {
+    lastRunAt: number;
+    resultPromise?: Promise<any>;
+}>>();
+
 export function throttle(waitMs: number = 1000) {
     return function throttleDecorator(_target: any, _propName: string | symbol, propDesc: PropertyDescriptor) {
         const throttleSymbol = Symbol(`THROTTLE:${i++}`);
@@ -10,13 +15,20 @@ export function throttle(waitMs: number = 1000) {
         }
 
         function newFunc(this: any, ...argv: any[]) {
-            if (!this[throttleSymbol]) {
-                this[throttleSymbol] = {
+            let wm2 = wm.get(this);
+            if (!wm2) {
+                wm2 = new WeakMap<any, any>();
+                wm.set(this, wm2);
+            }
+            let conf = wm2.get(throttleSymbol);
+            if (!conf) {
+                conf = {
                     lastRunAt: 0,
                     resultPromise: undefined,
                 };
+                wm2.set(throttleSymbol, conf);
             }
-            const conf = this[throttleSymbol];
+
             if ((conf.lastRunAt + waitMs) >= Date.now()) {
                 return conf.resultPromise;
             }

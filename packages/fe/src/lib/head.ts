@@ -1,4 +1,4 @@
-import { deferred } from './tick.ts';
+import { deferred } from '@civkit/core/decorators/per-tick';
 
 const DOCUMENT_HEAD = Symbol.for('civkit:documentHead');
 

@@ -1,8 +1,8 @@
 import { CivComponent, isCivComponent } from './civ-component.ts';
 import { DomConstructionTaskType, type NodeDetachTask, type NodeGroupToggleTask } from './dom.ts';
-import { Defer, type Deferred } from './lib/defer.ts';
+import { Defer, type Deferred } from '@civkit/core/defer';
 import { RouteNotFoundError } from './lib/errors.ts';
-import { setImmediate } from './lib/lang.ts';
+import { setImmediate } from '@civkit/core/platform';
 import { identify } from './lib/dom-template.ts';
 import { historyEvents } from './lib/history.ts';
 import { Reactive } from './lib/reactive.ts';

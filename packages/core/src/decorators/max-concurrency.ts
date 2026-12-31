@@ -1,5 +1,7 @@
 let i = 1;
 
+const wm = new WeakMap<any, WeakMap<any, { s: number, lastPromise?: Promise<any> }>>();
+
 export function maxConcurrency(cap: number = 1) {
     return function maxConcurrencyDecorator(_target: any, _propName: string | symbol, propDesc: PropertyDescriptor) {
         const maxConcurrencySymbol = Symbol(`MAXCONCURRENCY:${i++}`);
@@ -10,14 +12,20 @@ export function maxConcurrency(cap: number = 1) {
             throw new Error('Invalid use of maxConcurrency decorator');
         }
 
-        function newFunc(this: any, ...argv: any[]) {
-            if (!this[maxConcurrencySymbol]) {
-                this[maxConcurrencySymbol] = {
+        function newFunc(this: unknown, ...argv: unknown[]) {
+            let wm2 = wm.get(this);
+            if (!wm2) {
+                wm2 = new WeakMap<any, any>();
+                wm.set(this, wm2);
+            }
+            let conf = wm2.get(maxConcurrencySymbol);
+            if (!conf) {
+                conf = {
                     s: 0,
                     lastPromise: undefined,
                 };
+                wm2.set(maxConcurrencySymbol, conf);
             }
-            const conf = this[maxConcurrencySymbol];
             if (conf.s >= cap) {
                 return conf.lastPromise;
             }

@@ -26,6 +26,15 @@ Write binding names in kebab case instead. Civ-FE turns them into camel case: `.
 
 `@civkit/fe-tsmapper` reports a binding written with capitals in an HTML template (`civ9002`).
 
+## Browser Side of `@civkit/core`
+Civ-FE runs on `@civkit/core` (AsyncService, Coercible, decorators...). Where Node.js and browsers differ, core picks its side by [package conditions](https://nodejs.org/api/packages.html#conditional-exports), through its `#` imports (`#platform`, `#lang`, `#coercible-env`, `#logger-env`) and `@civkit/core/platform`: `browser` first, then `node` (Node's `events`, `process.nextTick`, lodash), and the browser side when neither is set.
+
+- **Rsbuild / Rspack / webpack 5**: nothing to do for a `web` target, which resolves with `browser` and reads `imports`. If you set `resolve.conditionNames` yourself, keep `browser` in and `node` out: `conditionNames: ['browser', 'import', 'require', 'module', 'default']`.
+- **esbuild**: nothing to do with `platform: 'browser'` (the default).
+- **Rollup**: `@rollup/plugin-node-resolve` with `browser: true` (or `exportConditions: ['browser']`), plus `@rollup/plugin-commonjs` (core is CommonJS).
+- **TypeScript**: with `moduleResolution: "bundler"`, nothing to do: types come from the browser side, e.g. `AsyncService` on the browser EventEmitter. `node16` / `nodenext` set `node`, so there add `"customConditions": ["browser"]`. In a monorepo, do not add a project reference to `@civkit/core`: TypeScript would then resolve core's imports with core's own options.
+- **Node.js with jsdom** (tests, SSR-like tooling, calling `@civkit/fe-aot` programmatically): `node --conditions=browser ...` (or `NODE_OPTIONS=--conditions=browser`). The `civ-fe-aot` CLI does this itself, for `@civkit/core` and `#` imports only.
+
 ## AOT Compilation (Strict CSP)
 Civ-FE supports strict Content Security Policy (`script-src 'self'`, no `'unsafe-eval'`) with zero source file pollution and full support for dynamic/async templates.
 

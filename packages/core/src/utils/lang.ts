@@ -1,5 +1,4 @@
-import _ from 'lodash';
-import { inspect } from 'util';
+import { inspect } from '#platform';
 
 export function isConstructor(f: any) {
     try {
@@ -12,9 +11,9 @@ export function isConstructor(f: any) {
 
 export const NATIVE_CLASS_PROTOTYPES = new Map();
 
-Object.getOwnPropertyNames(global).forEach((k) => {
+Object.getOwnPropertyNames(globalThis).forEach((k) => {
     try {
-        const v = Reflect.get(global, k);
+        const v = Reflect.get(globalThis, k);
         if (isConstructor(v)) {
             NATIVE_CLASS_PROTOTYPES.set(v.prototype, v);
         }
@@ -200,30 +199,6 @@ export function isPrimitiveType(t: any) {
     return PRIMITIVE_TYPES.has(t);
 }
 
-export function isPrimitiveLike(o: any, ...primitivePrototypeSets: Array<Set<object>>) {
-    const constructablePrototype = digConstructablePrototype(o);
-
-    if (!constructablePrototype) {
-        return true;
-    }
-
-    if (constructablePrototype === Object.prototype || constructablePrototype === Array.prototype) {
-        return false;
-    }
-
-    if (NATIVE_CLASS_PROTOTYPES.has(constructablePrototype)) {
-        return true;
-    }
-
-    for (const set of primitivePrototypeSets) {
-        if (set.has(constructablePrototype)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 export function stringifyErrorLike(err: Error | { [k: string]: any; } | string | null | undefined) {
     if (!err) {
         return 'null';
@@ -237,7 +212,7 @@ export function stringifyErrorLike(err: Error | { [k: string]: any; } | string |
         return err.toString();
     }
 
-    return inspect(err, { depth: 6 });
+    return inspect(err);
 }
 
 export function marshalErrorLike(err: Error | { [k: string]: any; } | string | null | undefined) {
@@ -264,11 +239,11 @@ export function marshalErrorLike(err: Error | { [k: string]: any; } | string | n
 }
 
 export function sortObjectKeys(input: object) {
-    return _(input).toPairs().sortBy(0).fromPairs().value();
+    return Object.fromEntries(Object.entries(input).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 export function reverseObjectKeys(input: object) {
-    return _(input).toPairs().reverse().fromPairs().value();
+    return Object.fromEntries(Object.entries(input).reverse());
 }
 
 export function parseUrl(input: string) {
@@ -321,3 +296,12 @@ export function strongerAssign(target: object, source: object) {
     }
 }
 
+export function mixin(target: object, source: object) {
+    const pack = Object.getOwnPropertyDescriptors(source);
+    Reflect.deleteProperty(pack, 'constructor');
+
+    Object.defineProperties(target, pack);
+}
+
+// Last: `#lang` reads this module's exports when called, so they are all in place by then.
+export { isPrimitiveLike } from '#lang';

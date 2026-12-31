@@ -24,7 +24,13 @@ export class TrieRouter<D = unknown> {
 
     delimiter = '/';
 
+    /** Off: `/a` and `/a/` match alike, tried without the trailing slash first. */
+    strictTrailingSlash = true;
+
     root = new TrieNode<RouteKey, RouteVec<D>>('', {});
+
+    /** Set by register(), cleared once `:param` / `::rest` nodes are prepared for matching. */
+    protected _routeVecsDirty = false;
 
     register(inputRoute: string | RouteKey[], data: D) {
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
@@ -33,13 +39,23 @@ export class TrieRouter<D = unknown> {
         node.payload.data ??= [];
         node.payload.data.push(data);
 
+        this._routeVecsDirty = true;
         this.fillRouteVecRoutine();
 
         return node;
     }
 
-    @perNextTick()
+    // Batches the preparation after a run of register() calls. match() also prepares on demand,
+    // so a route registered in the current tick matches right away.
+    @perNextTick
     fillRouteVecRoutine() {
+        if (this._routeVecsDirty) {
+            this._fillRouteVecs();
+        }
+    }
+
+    protected _fillRouteVecs() {
+        this._routeVecsDirty = false;
         const matchAnyNodes = [];
         for (const node of this.root.traverse()) {
             const key = node.key;
@@ -55,10 +71,12 @@ export class TrieRouter<D = unknown> {
             }
         }
         for (const node of matchAnyNodes) {
-            const altNode = node.parent?.seek('')?.[0];
-            const tgt = altNode?.insert(node.key);
-            if (tgt) {
-                tgt.payload = node.payload;
+            const { found, ptr } = node.parent?.seek('') || {};
+            if (found) {
+                const tgt = ptr?.insert(node.key);
+                if (tgt) {
+                    tgt.payload = node.payload;
+                }
             }
         }
     }
@@ -73,8 +91,21 @@ export class TrieRouter<D = unknown> {
     match(
         inputRoute: string | RouteKey[],
         inputPtr: TrieNode<RouteKey, RouteVec<D>> = this.root,
-        props: Record<string, unknown> = {}
-    ): [D, Record<string, unknown>][] {
+        props: Record<string, string> = {}
+    ): [D, Record<string, string>][] {
+        if (this._routeVecsDirty) {
+            this._fillRouteVecs();
+        }
+        // Without the slash first: `/a/` is `/a`, not `/a/:param` with an empty param.
+        if (!this.strictTrailingSlash && typeof inputRoute === 'string' && inputRoute !== this.delimiter) {
+            const bare = inputRoute.endsWith(this.delimiter) ? inputRoute.slice(0, -this.delimiter.length) : inputRoute;
+            const found = this.match(this.stringToArrayRoute(bare), inputPtr, props);
+            if (found.length) {
+                return found;
+            }
+
+            return this.match(this.stringToArrayRoute(`${bare}${this.delimiter}`), inputPtr, props);
+        }
         const route = typeof inputRoute === 'string' ? this.stringToArrayRoute(inputRoute) : inputRoute;
         const ptr: TrieNode<RouteKey, RouteVec<D>> = inputPtr;
         const stack = route;
@@ -84,7 +115,7 @@ export class TrieRouter<D = unknown> {
         }
 
         // Static segments take priority; params and rests are tried only when the static branch has no match.
-        const staticChild = ptr.children.get(stack[0]);
+        const staticChild = ptr.children?.get(stack[0]);
         if (staticChild) {
             const staticMatches = this.match(stack.slice(1), staticChild, props);
             if (staticMatches.length) {
@@ -92,10 +123,10 @@ export class TrieRouter<D = unknown> {
             }
         }
 
-        const nextSteps: Array<[TrieNode<RouteKey, RouteVec<D>>, Record<string, unknown>]> = [];
-        const matchRests: Array<[D, Record<string, unknown>]> = [];
+        const nextSteps: Array<[TrieNode<RouteKey, RouteVec<D>>, Record<string, string>]> = [];
+        const matchRests: Array<[D, Record<string, string>]> = [];
 
-        for (const v of ptr.children.values()) {
+        for (const v of ptr.children?.values() || []) {
             if (!v.payload?.matchAnyAsProp) {
                 continue;
             }

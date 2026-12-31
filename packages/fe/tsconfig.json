@@ -2,6 +2,7 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "module": "preserve",
+        "customConditions": ["browser"],
         "rewriteRelativeImportExtensions": true,
         "importHelpers": false,
         "lib": [
