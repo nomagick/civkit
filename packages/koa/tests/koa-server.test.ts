@@ -29,7 +29,7 @@ class ServerRegistry extends KoaRPCRegistry {
     container = rootContainer.createChildContainer();
     logger = new MemoryLogger();
     tempFileManager = tmpMgr;
-    ctxMgr = asyncCtx;
+    asyncContext = asyncCtx;
     title = 'Server Test API';
 }
 

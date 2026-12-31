@@ -46,7 +46,7 @@ export { UploadedFile } from "@civkit/fs";
 export abstract class ExpressRegistry extends AbstractRPCRegistry {
     protected abstract logger: LoggerInterface;
     protected abstract tempFileManager: AbstractTempFileManger;
-    protected abstract ctxMgr: AbstractAsyncContext;
+    protected abstract asyncContext: AbstractAsyncContext;
     abstract title: string;
     logoUrl?: string;
 
@@ -318,8 +318,8 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
                     }
                 });
 
-                const result = await this.ctxMgr.run(() => {
-                    const ctx = this.ctxMgr.ctx;
+                const result = await this.asyncContext.run(() => {
+                    const ctx = this.asyncContext.ctx;
                     Object.setPrototypeOf(ctx, { req, res });
                     return this.call(methodName, jointInput, { env: ctx, signal: abortController.signal });
                 });
@@ -470,8 +470,8 @@ export abstract class ExpressRegistry extends AbstractRPCRegistry {
             method: req.method,
             url: req.originalUrl,
             headers: this.briefHeaders(req.headers),
-            traceId: this.ctxMgr.get('traceId'),
-            traceT0: this.ctxMgr.get('traceT0'),
+            traceId: this.asyncContext.get('traceId'),
+            traceT0: this.asyncContext.get('traceT0'),
         };
     }
 

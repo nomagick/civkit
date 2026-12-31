@@ -40,7 +40,7 @@ class ConfiguredRegistry extends KoaRPCRegistry {
     container = rootContainer.createChildContainer();
     logger = new MemoryLogger();
     tempFileManager = tmpMgr;
-    ctxMgr = new TestAsyncContext();
+    asyncContext = new TestAsyncContext();
     title = 'Configured';
 
     override routerPrefix = '/api';

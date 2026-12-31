@@ -35,7 +35,7 @@ class TestRegistry extends ExpressRegistry {
     container = rootContainer.createChildContainer();
     logger = new MemoryLogger();
     tempFileManager = tmpMgr;
-    ctxMgr = asyncCtx;
+    asyncContext = asyncCtx;
     title = 'Express Test API';
 }
 

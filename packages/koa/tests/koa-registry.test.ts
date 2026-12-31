@@ -36,7 +36,7 @@ class TestRegistry extends KoaRPCRegistry {
     container = rootContainer.createChildContainer();
     logger = new MemoryLogger();
     tempFileManager = tmpMgr;
-    ctxMgr = asyncCtx;
+    asyncContext = asyncCtx;
     title = 'Koa Test API';
 }
 

@@ -67,7 +67,7 @@ type RouteEntry = RPCRouteEntry | NativeRouteEntry;
 export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
     protected abstract logger: LoggerInterface;
     protected abstract tempFileManager: AbstractTempFileManger;
-    protected abstract ctxMgr: AbstractAsyncContext;
+    protected abstract asyncContext: AbstractAsyncContext;
     abstract title: string;
 
     router = new TrieRouter<RouteEntry>();
@@ -353,8 +353,8 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
                     }
                 });
 
-                const result = await this.ctxMgr.run(() => {
-                    const asyncCtx = this.ctxMgr.ctx;
+                const result = await this.asyncContext.run(() => {
+                    const asyncCtx = this.asyncContext.ctx;
                     Object.setPrototypeOf(asyncCtx, ctx);
                     return this.call(methodName, jointInput, { env: ctx, signal: abortController.signal });
                 });
@@ -505,8 +505,8 @@ export abstract class KoaRPCRegistry extends AbstractRPCRegistry {
             method: ctx.method,
             url: ctx.request.originalUrl,
             headers: this.briefHeaders(ctx.request.headers),
-            traceId: this.ctxMgr.get('traceId'),
-            traceT0: this.ctxMgr.get('traceT0'),
+            traceId: this.asyncContext.get('traceId'),
+            traceT0: this.asyncContext.get('traceT0'),
         };
     }
 

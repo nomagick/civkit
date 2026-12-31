@@ -189,7 +189,7 @@ export class RPCRegistry extends KoaRPCRegistry {
     constructor(
         protected globalLogger: GlobalLogger,
         protected tempFileManager: TempFileManager,
-        protected ctxMgr: AsyncLocalContext,
+        protected asyncContext: AsyncLocalContext,
     ) { super(...arguments); }
 }
 
@@ -396,7 +396,7 @@ rpcReflect.catch((err) => { sse.write({ event: 'error', data: ... }); sse.end();
 Subclass once (`class AsyncLocalContext extends GlobalAsyncContext {}`), inject it anywhere. The API:
 
 - `ctx` / `get(k)` / `set(k, v)` — read/write the current call's context from any depth of the call graph, no parameter drilling;
-- `run(fn, base?)` / `setup(base?)` — establish a context (adapters run every RPC call inside `ctxMgr.run(...)` with the transport env as the context's prototype);
+- `run(fn, base?)` / `setup(base?)` — establish a context (adapters run every RPC call inside `asyncContext.run(...)` with the transport env as the context's prototype);
 - `bridged(fn)` / `bridge(ctx, fn)` — carry the context across callback boundaries the async hooks can't track (event emitters, queues);
 - `fork(...)` / `forked(...)` — spawn a prototype-chained *child* context: reads fall through to the parent, writes stay local.
 
@@ -487,7 +487,7 @@ Civkit ships no auth facility. Auth is application code — the intended advance
 
 ```ts
 export class AuthDTO extends Coercible {
-    @InjectProperty(AsyncContext) ctxMgr!: AsyncContext;   // property injection into a non-DI class
+    @InjectProperty(AsyncContext) asyncContext!: AsyncContext;   // property injection into a non-DI class
 
     static override from(input: any) {
         const instance = super.from(input) as AuthDTO;
@@ -498,7 +498,7 @@ export class AuthDTO extends Coercible {
 
     async assertUID(): Promise<string> {
         if (!this.bearerToken) throw new AuthenticationRequiredError('...');
-        // verify, cache, this.ctxMgr.set('uid', uid), return uid
+        // verify, cache, this.asyncContext.set('uid', uid), return uid
     }
 }
 ```

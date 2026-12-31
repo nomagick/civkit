@@ -40,7 +40,7 @@ class ConfiguredRegistry extends ExpressRegistry {
     container = rootContainer.createChildContainer();
     logger = new MemoryLogger();
     tempFileManager = tmpMgr;
-    ctxMgr = new TestAsyncContext();
+    asyncContext = new TestAsyncContext();
     title = 'Configured';
     override logoUrl = 'https://logo.test/l.png';
     override _BODY_PARSER_LIMIT = '1kb';
