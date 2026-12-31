@@ -9,7 +9,7 @@ export interface ReactiveTemplateMixin {
 }
 
 export function HTML(text: string) {
-    return function <T extends typeof Element>(target: T) {
+    return function <T extends abstract new (...args: any[]) => Element>(target: T) {
         if (typeof target !== 'function') {
             throw new TypeError("HTML decorator is intended for classes themselves.");
         }
@@ -19,7 +19,7 @@ export function HTML(text: string) {
 }
 
 export function CSS(text: string) {
-    return function <T extends typeof Element>(target: T) {
+    return function <T extends abstract new (...args: any[]) => Element>(target: T) {
         if (typeof target !== 'function') {
             throw new TypeError("CSS decorator is intended for classes themselves.");
         }
@@ -29,7 +29,7 @@ export function CSS(text: string) {
 }
 
 export function Template(html: string, css?: string) {
-    return function <T extends typeof Element>(target: T) {
+    return function <T extends abstract new (...args: any[]) => Element>(target: T) {
         HTML(html)(target);
         if (css) {
             CSS(css)(target);

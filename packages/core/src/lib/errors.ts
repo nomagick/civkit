@@ -15,7 +15,8 @@ function codeOfStatus(status: number) {
 }
 
 export function StatusCode(status: number) {
-    return function statusCodeDecorator<T extends typeof ApplicationError>(tgt: T) {
+    // Abstract classes included: a base error class can set the code its subclasses share.
+    return function statusCodeDecorator<T extends abstract new (...args: any[]) => ApplicationError>(tgt: T) {
         const code = codeOfStatus(status);
         Object.defineProperty(tgt.prototype, 'status', {
             value: status,

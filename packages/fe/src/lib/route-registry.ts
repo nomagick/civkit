@@ -10,7 +10,8 @@ export const ROUTE_REFLECT = Symbol('RouteReflect');
 
 export const PICK_ROUTE_PARAM_DECORATION_META_KEY = 'PickRouteParam';
 
-export type RouteComponentClass<T extends object = object> = new (...args: any[]) => T;
+/** A route's component class. Abstract ones are taken too: the registry constructs with `Reflect.construct`. */
+export type RouteComponentClass<T extends object = object> = abstract new (...args: any[]) => T;
 
 /** `RPCOptions` of `@civkit/rpc`, with `path` for `name`, plus `catch`; less the result and HTTP options. */
 export interface RouteOptions {

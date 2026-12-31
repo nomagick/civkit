@@ -256,4 +256,19 @@ describe('@Recurred decorator', () => {
         assert.equal(instance.calls.length, 1);
         assert.equal(instance.calls[0], instance);
     });
+
+    it('takes a method of an abstract class (typing)', () => {
+        // Typed as the real decorator, so the compiler checks the same signature; it schedules nothing.
+        const Recurred: ReturnType<AbstractScheduleService['Recurred']> = () => undefined;
+
+        abstract class Base {
+            @Recurred
+            tick() {
+                return this.name();
+            }
+
+            abstract name(): string;
+        }
+        assert.equal(typeof Base.prototype.tick, 'function');
+    });
 });

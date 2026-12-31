@@ -2271,8 +2271,8 @@ export function Foreign<T extends CivComponent>(target: T, key: string, _descrip
 }
 
 export function ResolveComponents(mappings: Record<string, typeof CivComponent>) {
-    // Any component class, whatever its constructor takes (e.g. a route's input).
-    return function (target: (new (...args: any[]) => CivComponent) & Pick<typeof CivComponent, 'components'>) {
+    // Any component class, whatever its constructor takes (e.g. a route's input), abstract ones included.
+    return function (target: (abstract new (...args: any[]) => CivComponent) & Pick<typeof CivComponent, 'components'>) {
         if (typeof target !== 'function') {
             throw new TypeError("ResolveComponents decorator is intended for class constructors, not for class instances.");
         }
@@ -2292,7 +2292,8 @@ export function ResolveComponents(mappings: Record<string, typeof CivComponent>)
 }
 
 export function CustomElement(tagName: string, iExtends?: string) {
-    return function (target: CustomElementConstructor) {
+    // Abstract classes included: a base element class can be defined too.
+    return function (target: abstract new (...args: any[]) => HTMLElement) {
         if (typeof target !== 'function') {
             throw new TypeError("CustomElement decorator is intended for class constructors, not for class instances.");
         }
@@ -2303,6 +2304,6 @@ export function CustomElement(tagName: string, iExtends?: string) {
         if (civComponentExtends === true) {
             civComponentExtends = undefined;
         }
-        customElements.define(tagName, target, { extends: iExtends || civComponentExtends });
+        customElements.define(tagName, target as CustomElementConstructor, { extends: iExtends || civComponentExtends });
     };
 }

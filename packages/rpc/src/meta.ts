@@ -135,7 +135,8 @@ export function MixTPM<T extends { new(...args: any[]): any; }>(
 }
 
 export function TPM(meta: TransferProtocolMetadata) {
-    return function transferProtocolMetaDecorator<T extends { new(..._args: any[]): any; }>(target: T) {
+    // Abstract classes included: their subclasses carry the metadata.
+    return function transferProtocolMetaDecorator<T extends abstract new (..._args: any[]) => any>(target: T) {
         transferProtocolMetaDecorated(meta, target);
     };
 }

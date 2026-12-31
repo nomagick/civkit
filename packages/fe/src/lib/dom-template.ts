@@ -6,8 +6,9 @@ export const REACTIVE_TEMPLATE_IDENTIFIER = Symbol('REACTIVE_TEMPLATE_IDENTIFIER
 const REACTIVE_TEMPLATE_SOURCE = Symbol('REACTIVE_TEMPLATE_SOURCE');
 export const REACTIVE_TEMPLATE_DOM = Symbol('REACTIVE_TEMPLATE_DOM');
 export const REACTIVE_TEMPLATE_SHEET = Symbol('REACTIVE_TEMPLATE_SHEET');
-export interface ReactiveTemplateMixin {
-    new(...args: any[]): unknown;
+/** Any class, abstract ones included: a base class can carry the template its subclasses render. */
+type AnyClass = abstract new (...args: any[]) => unknown;
+export interface ReactiveTemplateMixin extends AnyClass {
     [REACTIVE_TEMPLATE_IDENTIFIER]?: string;
     [REACTIVE_TEMPLATE_DOM]?: {
         document: Document,

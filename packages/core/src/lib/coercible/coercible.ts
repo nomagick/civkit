@@ -162,7 +162,8 @@ export function autoConstruct<T extends Constructor<unknown>>(cls: T, input: any
     return autoConstructorFunc.call(cls, input, ...args) as InstanceType<T>;
 }
 
-export function AutoConstructor<T extends Constructor<any>>(tgt: T, propName: string | symbol) {
+// Abstract classes included: a base class's static can construct its subclasses.
+export function AutoConstructor<T extends abstract new (...args: any[]) => any>(tgt: T, propName: string | symbol) {
     Object.defineProperty(
         tgt,
         AUTO_CONSTRUCTOR_SYMBOL,
@@ -1165,7 +1166,8 @@ export function Also<T = any>(
     options: AdditionalPropOptions<T> & { [k: string]: any; } = {}
 ) {
     return function RPCParamPropDecorator(
-        tgt: typeof CoercibleMetaClass
+        // Abstract classes included: a base class can carry options its subclasses coerce with.
+        tgt: (abstract new (...args: any[]) => unknown) & Pick<typeof CoercibleMetaClass, typeof COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL>
     ) {
         if (!tgt[COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL]) {
             Object.defineProperty(tgt, COERCIBLE_ADDITIONAL_OPTIONS_SYMBOL, {
