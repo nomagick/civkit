@@ -13,18 +13,18 @@
         "packages/*"
     ],
     "scripts": {
-        "build": "node node_modules/typescript-7/bin/tsc -b",
+        "build": "node node_modules/typescript-7/bin/tsc -b --singleThreaded",
         "postbuild": "node scripts/fe-webpack-ignore.js",
-        "build:clean": "node node_modules/typescript-7/bin/tsc -b --clean",
-        "build:test": "node node_modules/typescript-7/bin/tsc -b tsconfig.test.json",
+        "build:clean": "node scripts/publication.js clean",
+        "build:test": "node node_modules/typescript-7/bin/tsc -b --singleThreaded tsconfig.test.json",
         "test": "npm run build:test && node --test --test-timeout=30000 build-test/ && npm run test --workspaces --if-present",
         "coverage": "npm run build:test && c8 node --test --test-timeout=30000 build-test/",
         "lint": "eslint packages/*/src",
         "version:sync": "node scripts/publication.js version",
         "audit:pub": "node scripts/publication.js audit",
-        "publish:dry-run": "npm run build && node scripts/publication.js publish --dry-run --tag beta",
-        "publish:beta": "npm run build && node scripts/publication.js publish --tag beta",
-        "publish:latest": "npm run build && node scripts/publication.js publish --tag latest"
+        "publish:dry-run": "npm run build:clean && npm run build && node scripts/publication.js publish --dry-run --tag beta",
+        "publish:beta": "npm run build:clean && npm run build && node scripts/publication.js publish --tag beta",
+        "publish:latest": "npm run build:clean && npm run build && node scripts/publication.js publish --tag latest"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

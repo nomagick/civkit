@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Release helpers for the packages/ workspace (the @civkit/* packages).
 //
+//   node scripts/publication.js clean                 delete every package's build/ (tsc -b never removes outputs of deleted sources)
 //   node scripts/publication.js check                 verify manifests against the built code (run after `npm run build`)
 //   node scripts/publication.js version               copy the root version into every package, siblings as ^<major>
 //   node scripts/publication.js audit [--audit-level low] [--ack-audit @civkit/a,@civkit/b]
@@ -292,6 +293,12 @@ function audit(args) {
     console.log(accepted.length ? '\naudit passed, with acknowledged failures' : '\naudit passed for every package');
 }
 
+function clean() {
+    for (const { dir } of loadPackages().values()) {
+        fs.rmSync(path.join(dir, 'build'), { recursive: true, force: true });
+    }
+}
+
 function publish(args) {
     // Check every manifest first, so nothing goes out half released.
     check();
@@ -308,6 +315,9 @@ function publish(args) {
 
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
+    case 'clean':
+        clean();
+        break;
     case 'check':
         check();
         break;
@@ -321,6 +331,6 @@ switch (cmd) {
         publish(rest);
         break;
     default:
-        fail('usage: publication.js check | version | audit [--audit-level <level>] | ' +
+        fail('usage: publication.js clean | check | version | audit [--audit-level <level>] | ' +
             'publish [--tag <tag>] [--dry-run]');
 }
