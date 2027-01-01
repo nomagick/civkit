@@ -101,6 +101,7 @@ export const nsCollection = [
 
 export const significantFlagClass = '__civ_significant';
 export const subtreeTemplateFlagClass = '__civ_subtree_template';
+export const condTemplateFlagClass = '__civ_cond_template';
 export const componentFlagClass = '__civ_component';
 export function isMagicRefAttr(name: string) {
     if (name.startsWith('$')) {

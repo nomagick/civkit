@@ -4,7 +4,7 @@ import { activateReactivity, initReactivity, REACTIVE_KIT, ReactivityHost } from
 import {
     attachedEventName, detachEventName, moveEventName, movedEventName,
     attrToTrait, componentFlagClass, isMagicForAttr, isMagicForTemplateElement,
-    significantFlagClass, subtreeTemplateFlagClass,
+    significantFlagClass, subtreeTemplateFlagClass, condTemplateFlagClass,
     Traits, EventHandlerTrait,
 } from "./protocol.ts";
 import { GeneratorFunction } from "./utils/lang.ts";
@@ -30,6 +30,7 @@ export interface CivComponent extends EventEmitter, ReactivityHost, ReactiveTemp
 export const elementToComponentMap: WeakMap<Element, CivComponent> = new WeakMap();
 
 let serial = 1;
+let toggleOrder = 0;
 
 type ExprFn = (this: CivComponent, _ns: Record<string, unknown>, assignment?: unknown) => unknown;
 type GenExprFn = (this: CivComponent, _ns: Record<string, unknown>) => Generator;
@@ -119,6 +120,8 @@ export class CivComponent extends EventTarget {
     protected _revokers: Set<AbortController>;
     protected _subtreeRenderTaskTrack?: WeakMap<SubtreeRenderTask, TrieNode<object, Element>>;
     protected _placeHolderElementToTasksMap?: WeakMap<Element, Set<DomMaintenanceTask>>;
+    protected _hostElementToConditionMap?: WeakMap<Element, AbortSignal>;
+    protected _taskToConditionMap?: WeakMap<DomMaintenanceTask, AbortSignal>;
     protected _taskToHostElementMap: WeakMap<DomMaintenanceTask, Element>;
     protected _taskToRevokerMap: WeakMap<DomMaintenanceTask, AbortController>;
     protected _subtreeTaskTrack: WeakMap<Element, Set<DomMaintenanceTask>>;
@@ -572,6 +575,10 @@ export class CivComponent extends EventTarget {
             for (const attr of magicAttrs) {
                 elem.removeAttributeNode(attr);
             }
+            // A branch is not rendered until chosen; but on a `*for` item, it stays with the for loop.
+            if (elemTraits.some(([t]) => t === 'if' || t === 'elif' || t === 'else') && !elemTraits.some(([t]) => t === 'for')) {
+                elem.classList.add(condTemplateFlagClass);
+            }
             if (elemTraits.length || elem.classList.contains(componentFlagClass)) {
                 elem.classList.add(significantFlagClass);
                 elemTraitsMap.set(elem, elemTraits);
@@ -665,6 +672,11 @@ export class CivComponent extends EventTarget {
     protected _trackTask(task: DomMaintenanceTask, hostElem: Element) {
         this._pendingTasks.push(task);
         this._taskToHostElementMap.set(task, hostElem);
+        const cond = this._hostElementToConditionMap?.get(hostElem);
+        if (cond) {
+            this._taskToConditionMap ??= new WeakMap();
+            this._taskToConditionMap.set(task, cond);
+        }
         if (task.type === DomMaintenanceTaskType.COMPONENT_RENDER) {
             this._placeHolderElementToTasksMap ??= new WeakMap();
             this._placeHolderElementToTasksMap.set(task.sub, new Set());
@@ -697,16 +709,24 @@ export class CivComponent extends EventTarget {
         this._pendingConstructions.set(rel, task);
     }
 
-    protected _renderTemplateElem(inputElem?: Element, ns?: Record<string, unknown>) {
+    protected _renderTemplateElem(inputElem?: Element, ns?: Record<string, unknown>, cond?: AbortSignal) {
         const host = inputElem ?? (this.__shadowRoot || this.element);
         if (!host) {
             throw new Error('Unexpected condition: host node unidentified');
         }
         const elem = (host === this.__shadowRoot ? this : host) as Element;
+        if (cond) {
+            this._hostElementToConditionMap ??= new WeakMap();
+            this._hostElementToConditionMap.set(elem, cond);
+        }
         const elemTraitsLookup = this._elemTraitsLookup;
         const expressionMap = this._expressionMap;
-        let el;
-        while (el = host.querySelector(`.${subtreeTemplateFlagClass}`)) {
+        for (const el of host.querySelectorAll(`.${subtreeTemplateFlagClass}`)) {
+            // In a `*for` taken out before, or in an `*if` branch of this template: rendered with it.
+            const branch = el.closest(`.${condTemplateFlagClass}`);
+            if (!host.contains(el) || (branch && !branch.contains(host))) {
+                continue;
+            }
             const start = document.createComment(`=== Start ${identify(this.constructor as typeof CivComponent)} ${el.getAttribute(significantFlagClass) || ''}`);
             const end = document.createComment(`=== End ${identify(this.constructor as typeof CivComponent)} ${el.getAttribute(significantFlagClass) || ''}`);
             el.before(start);
@@ -739,6 +759,11 @@ export class CivComponent extends EventTarget {
         }
 
         const compHdl = (el: Element) => {
+            // In an `*if` branch of this template, or one itself: made when the branch is rendered.
+            const branch = el.closest(`.${condTemplateFlagClass}`);
+            if (branch && !branch.contains(host)) {
+                return;
+            }
             const elSerial = el.getAttribute(significantFlagClass) || '';
             if (!elSerial) {
                 throw new Error(`Element with component flag does not have a significant flag class in component ${identify(this.constructor as typeof CivComponent)}`);
@@ -767,7 +792,19 @@ export class CivComponent extends EventTarget {
                 throw new Error(`Cannot find traits for element ${el.tagName} with serial ${elSerial} in component ${identify(this.constructor as typeof CivComponent)}`);
             }
             const hasPlainTrait = traits.some(([trait]) => trait === 'plain');
+
+            // Inside a branch of this template: handled when that branch is rendered.
+            // On a branch itself, only `*if` is handled here, to set up its group; the rest when it is rendered.
+            const branch = el.parentElement?.closest(`.${condTemplateFlagClass}`);
+            if (branch && !branch.contains(host)) {
+                return;
+            }
+            const isBranch = el.classList.contains(condTemplateFlagClass);
+            const grouped = isBranch && el !== elem;
             for (const [trait, ...args] of traits) {
+                if (grouped && trait !== 'if') {
+                    continue;
+                }
                 switch (trait) {
                     case 'attr': {
                         const [attrName, expr] = args;
@@ -853,6 +890,12 @@ export class CivComponent extends EventTarget {
                         break;
                     }
                     case 'if': {
+                        // `el` is the copy of a branch element, rendered because its group chose it: only such copies are
+                        // rendered with a `cond`. The group was made when the template was processed, so none is made
+                        // around the copy again. A template's root with `*if` has no `cond`, and gets its group here.
+                        if (el === elem && isBranch && cond) {
+                            break;
+                        }
                         const [expr] = args;
                         const exprGroup: [string | null, Element][] = [
                             [expr, el]
@@ -897,6 +940,8 @@ export class CivComponent extends EventTarget {
                             type: DomMaintenanceTaskType.SUBTREE_TOGGLE,
                             anchor: placeHolder,
                             exprGroup,
+                            lazy: grouped,
+                            order: toggleOrder++,
                             ns,
                         }, elem);
                         break;
@@ -963,8 +1008,14 @@ export class CivComponent extends EventTarget {
                 }
             }
 
+            if (grouped) {
+                return;
+            }
             // TODO: check if it makes sense to keep these
             el.classList.remove(significantFlagClass);
+            if (el === elem) {
+                el.classList.remove(condTemplateFlagClass);
+            }
             if (el.classList.length === 0) {
                 el.removeAttribute('class');
             }
@@ -1124,7 +1175,8 @@ export class CivComponent extends EventTarget {
     protected _setupTaskRecurrence(task: DomMaintenanceTask, vecs: [object, string][]) {
         this._taskToRevokerMap.get(task)?.abort();
         const abortCtl = new AbortController();
-        if (!vecs.length) {
+        const cond = this._taskToConditionMap?.get(task);
+        if (!vecs.length || cond?.aborted) {
             this._untrackTask(task);
 
             abortCtl.abort();
@@ -1132,6 +1184,7 @@ export class CivComponent extends EventTarget {
             return abortCtl;
         }
 
+        const signal = cond ? AbortSignal.any([abortCtl.signal, cond]) : abortCtl.signal;
         const handler = () => {
             abortCtl.abort('recur');
             this._pendingTasks.push(task);
@@ -1144,7 +1197,7 @@ export class CivComponent extends EventTarget {
                 evtgt = new EventTarget();
                 reactiveTargets.set(tgt, evtgt);
             }
-            evtgt.addEventListener(prop, handler, { signal: abortCtl.signal, once: true });
+            evtgt.addEventListener(prop, handler, { signal, once: true });
         }
         this._taskToRevokerMap.set(task, abortCtl);
 
@@ -1211,7 +1264,7 @@ export class CivComponent extends EventTarget {
                 nextTrie.insert(...series).payload = n.payload;
                 if (nodeSet.has(n.payload)) {
                     const subTreeElem = task.tpl.cloneNode(true) as Element;
-                    this._renderTemplateElem(subTreeElem, cloneNs);
+                    this._renderTemplateElem(subTreeElem, cloneNs, this._taskToConditionMap?.get(task));
                     newSequence.push(subTreeElem);
                     nodeSet.add(subTreeElem);
                     continue;
@@ -1222,7 +1275,7 @@ export class CivComponent extends EventTarget {
             }
 
             const subTreeElem = task.tpl.cloneNode(true) as Element;
-            this._renderTemplateElem(subTreeElem, cloneNs);
+            this._renderTemplateElem(subTreeElem, cloneNs, this._taskToConditionMap?.get(task));
             nextTrie.insert(...series).payload = subTreeElem;
             newSequence.push(subTreeElem);
             nodeSet.add(subTreeElem);
@@ -1332,6 +1385,9 @@ export class CivComponent extends EventTarget {
         const { vecs, value } = this._evaluateExpr(task.expr, task.ns);
         const el = task.tgt;
 
+        const cond = this._taskToConditionMap?.get(task);
+        const signal = cond ? AbortSignal.any([this._signal, cond]) : this._signal;
+
         let recur = true;
 
         if (el instanceof HTMLInputElement) {
@@ -1359,7 +1415,7 @@ export class CivComponent extends EventTarget {
                                     this._evaluateExpr(task.expr, task.ns, true, target.checked ? target.value : '');
                                 }
                             }
-                        }, { signal: this._signal });
+                        }, { signal });
                         listenerAddedForTask.add(task);
                     }
                     this._setConstruction(task, {
@@ -1377,7 +1433,7 @@ export class CivComponent extends EventTarget {
                             const target = this.getEventTarget<HTMLInputElement>(e);
                             const equiv = target.value === 'on' ? target.checked : target.value;
                             this._evaluateExpr(task.expr, task.ns, true, equiv);
-                        }, { signal: this._signal });
+                        }, { signal });
                         listenerAddedForTask.add(task);
                     }
                     this._setConstruction(task, {
@@ -1398,7 +1454,7 @@ export class CivComponent extends EventTarget {
                         el.addEventListener('change', (e: Event) => {
                             const target = this.getEventTarget<HTMLInputElement>(e);
                             this._evaluateExpr(task.expr, task.ns, true, Array.from(target.files || []));
-                        }, { signal: this._signal });
+                        }, { signal });
                         listenerAddedForTask.add(task);
                     }
                     recur = false;
@@ -1410,7 +1466,7 @@ export class CivComponent extends EventTarget {
                         el.addEventListener('change', (e: Event) => {
                             const target = this.getEventTarget<HTMLInputElement>(e);
                             this._evaluateExpr(task.expr, task.ns, true, target.valueAsNumber);
-                        }, { signal: this._signal });
+                        }, { signal });
                         listenerAddedForTask.add(task);
                     }
 
@@ -1432,7 +1488,7 @@ export class CivComponent extends EventTarget {
                         el.addEventListener('change', (e: Event) => {
                             const target = this.getEventTarget<HTMLInputElement>(e);
                             this._evaluateExpr(task.expr, task.ns, true, target.valueAsDate);
-                        }, { signal: this._signal });
+                        }, { signal });
                         listenerAddedForTask.add(task);
                     }
 
@@ -1450,8 +1506,8 @@ export class CivComponent extends EventTarget {
                             const target = this.getEventTarget<HTMLInputElement>(e);
                             this._evaluateExpr(task.expr, task.ns, true, target.value);
                         };
-                        el.addEventListener('change', hdl, { signal: this._signal });
-                        el.addEventListener('input', hdl, { signal: this._signal });
+                        el.addEventListener('change', hdl, { signal });
+                        el.addEventListener('input', hdl, { signal });
                         listenerAddedForTask.add(task);
                     }
                     this._setConstruction(task, {
@@ -1475,7 +1531,7 @@ export class CivComponent extends EventTarget {
                         } else {
                             this._evaluateExpr(task.expr, task.ns, true, Array.from(target.selectedOptions).map((x) => x.value));
                         }
-                    }, { signal: this._signal });
+                    }, { signal });
                     listenerAddedForTask.add(task);
                 }
                 this._setConstruction(task, {
@@ -1490,7 +1546,7 @@ export class CivComponent extends EventTarget {
                     el.addEventListener('change', (e: Event) => {
                         const target = this.getEventTarget<HTMLSelectElement>(e);
                         this._evaluateExpr(task.expr, task.ns, true, target.value);
-                    }, { signal: this._signal });
+                    }, { signal });
                     listenerAddedForTask.add(task);
                 }
                 this._setConstruction(task, {
@@ -1506,8 +1562,8 @@ export class CivComponent extends EventTarget {
                     const target = this.getEventTarget<HTMLInputElement>(e);
                     this._evaluateExpr(task.expr, task.ns, true, target.value);
                 };
-                el.addEventListener('change', hdl, { signal: this._signal });
-                el.addEventListener('input', hdl, { signal: this._signal });
+                el.addEventListener('change', hdl, { signal });
+                el.addEventListener('input', hdl, { signal });
                 listenerAddedForTask.add(task);
             }
             this._setConstruction(task, {
@@ -1587,12 +1643,39 @@ export class CivComponent extends EventTarget {
             }
         }
 
-        this._setConstruction(task, {
-            type: DomConstructionTaskType.GROUP_TOGGLE,
-            anchor: task.anchor,
-            chosen: chosen,
-            rest,
-        });
+        if (!task.lazy) {
+            this._setConstruction(task, {
+                type: DomConstructionTaskType.GROUP_TOGGLE,
+                anchor: task.anchor,
+                chosen: chosen,
+                rest,
+            });
+        } else if (chosen !== task.shown?.[0]) {
+            // The branch shown is done with: what was rendered in it stops at once, and is disposed of.
+            task.shown?.[2].abort();
+            const pending = this._pendingConstructions.get(task);
+            const gone = pending?.type === DomConstructionTaskType.GROUP_TOGGLE ? pending.rest : [];
+            if (task.shown) {
+                gone.push(task.shown[1]);
+            }
+            task.shown = undefined;
+            let instance = null;
+            if (chosen) {
+                // Each time chosen, rendered from a copy of the branch's element.
+                instance = chosen.cloneNode(true) as Element;
+                const abortCtl = new AbortController();
+                const cond = this._taskToConditionMap?.get(task);
+                this._renderTemplateElem(instance, task.ns, cond ? AbortSignal.any([cond, abortCtl.signal]) : abortCtl.signal);
+                task.shown = [chosen, instance, abortCtl];
+            }
+            this._setConstruction(task, {
+                type: DomConstructionTaskType.GROUP_TOGGLE,
+                anchor: task.anchor,
+                chosen: instance,
+                rest: gone,
+                dispose: true,
+            });
+        }
 
         this._setupTaskRecurrence(task, allVecs);
     }
@@ -1602,7 +1685,8 @@ export class CivComponent extends EventTarget {
         let stopPropagation = false;
         let preventDefault = false;
         let targetSelf = false;
-        const opts: Record<string, unknown> = { signal: this._signal };
+        const cond = this._taskToConditionMap?.get(task);
+        const opts: Record<string, unknown> = { signal: cond ? AbortSignal.any([this._signal, cond]) : this._signal };
         for (const x of traits) {
             switch (x) {
                 case 'stop': {
@@ -1683,12 +1767,16 @@ export class CivComponent extends EventTarget {
         let thisBatch;
         while ((thisBatch = this._pendingTasks).length) {
             this._pendingTasks = [];
+            thisBatch.sort(togglesFirst);
             const batchSet = new WeakSet();
             for (const task of thisBatch) {
                 if (batchSet.has(task)) {
                     continue;
                 }
                 batchSet.add(task);
+                if (this._taskToConditionMap?.get(task)?.aborted) {
+                    continue;
+                }
                 try {
                     switch (task.type) {
                         case DomMaintenanceTaskType.SUBTREE_RENDER: {
@@ -1919,22 +2007,24 @@ export class CivComponent extends EventTarget {
                                 attachRoutine.call(this, chosen);
                             }
                         }
-                        for (const el of con.rest) {
-                            if (!el.parentNode) {
-                                continue;
-                            }
+                        for (const x of con.rest) {
+                            // A component rendered for a branch's element is in its place.
+                            const el = con.dispose ? (placeHolderElementToRealElementMap.get(x) || x) : x;
                             if (!el.isConnected) {
-                                el.parentNode.removeChild(el);
+                                if (con.dispose) {
+                                    detachRoutine.call(this, el, true);
+                                }
+                                el.parentNode?.removeChild(el);
                                 continue;
                             }
-                            const rm = detachRoutine.call(this, el);
+                            const rm = detachRoutine.call(this, el, con.dispose);
                             if (!rm) {
                                 continue;
                             }
                             if (el instanceof Element) {
                                 el.remove();
                             } else {
-                                el.parentNode.removeChild(el);
+                                el.parentNode?.removeChild(el);
                             }
                         }
                         break;
@@ -2032,6 +2122,13 @@ export function isCivComponent(obj: any): obj is CivComponent {
     return obj.constructor?.[SYM_CIV_COMPONENT] || false;
 }
 
+function togglesFirst(a: DomMaintenanceTask, b: DomMaintenanceTask) {
+    const x = a.type === DomMaintenanceTaskType.SUBTREE_TOGGLE ? a.order! : Number.MAX_SAFE_INTEGER;
+    const y = b.type === DomMaintenanceTaskType.SUBTREE_TOGGLE ? b.order! : Number.MAX_SAFE_INTEGER;
+
+    return x - y;
+}
+
 function attachRoutine(this: CivComponent, sub: Node) {
     if (sub.isConnected) {
         const event = new CustomEvent(attachedEventName, {
@@ -2089,7 +2186,8 @@ function detachRoutine(this: CivComponent, sub: Node, dispose?: boolean) {
         cancelable: true,
         bubbles: true,
     });
-    const continueRemoving = sub.dispatchEvent(event);
+    // Like `attachRoutine`: a node out of the document is not notified.
+    const continueRemoving = sub.isConnected ? sub.dispatchEvent(event) : true;
     if (dispose) {
         const taskSet = this._subtreeTaskTrack.get(sub as Element);
         if (taskSet) {
@@ -2103,7 +2201,8 @@ function detachRoutine(this: CivComponent, sub: Node, dispose?: boolean) {
     }
     if (sub instanceof Element) {
         const hdl = (el: Element) => {
-            const comp = elementToComponentMap.get(el);
+            // A component's tag still in place, the component made for it yet to take it on the next frame.
+            const comp = elementToComponentMap.get(el) ?? elementToComponentMap.get(placeHolderElementToRealElementMap.get(el) as Element);
             if (!comp) {
                 if (dispose) {
                     const sel = el as any as CivComponent;

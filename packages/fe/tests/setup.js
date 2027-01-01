@@ -77,6 +77,22 @@ while (cur && cur !== Object.prototype) {
     cur = Object.getPrototypeOf(cur);
 }
 
+// JSDOM 20 predates AbortSignal.any(), which the browsers civ-fe supports have.
+if (typeof globalThis.AbortSignal.any !== 'function') {
+    globalThis.AbortSignal.any = (signals) => {
+        const ctl = new globalThis.AbortController();
+        for (const signal of signals) {
+            if (signal.aborted) {
+                ctl.abort(signal.reason);
+                break;
+            }
+            signal.addEventListener('abort', () => ctl.abort(signal.reason), { once: true, signal: ctl.signal });
+        }
+
+        return ctl.signal;
+    };
+}
+
 if (typeof globalThis.requestAnimationFrame !== 'function') {
     globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
     globalThis.cancelAnimationFrame = (id) => clearTimeout(id);

@@ -64,6 +64,12 @@ export interface SubtreeToggleTask {
     type: DomMaintenanceTaskType.SUBTREE_TOGGLE;
     anchor: Node;
     exprGroup: [string | null, Element][];
+    /** Branches rendered only when chosen, and disposed of when no longer: not so for an `*if` on a `*for` item. */
+    lazy?: boolean;
+    /** In the order groups are made: one in a branch after the group of that branch. */
+    order?: number;
+    /** The branch shown: its element, the copy of it rendered, and what disposes of that. */
+    shown?: [Element, Element, AbortController];
     ns?: Record<string, unknown>;
 }
 
@@ -141,6 +147,8 @@ export interface NodeGroupToggleTask {
     anchor: Node;
     chosen: Node | null;
     rest: Node[];
+    /** The nodes in `rest` are done with: their tasks and components are disposed of. */
+    dispose?: boolean;
 }
 
 export type DomConstructionTask = SetAttrTask | SetPropTask | NodeAttachTask |
