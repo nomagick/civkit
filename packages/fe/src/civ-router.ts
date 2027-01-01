@@ -230,10 +230,8 @@ export abstract class CivRouter extends CivComponent {
                 rest,
             };
             this._setConstruction(task, task);
+            // Its microtask, queued here, runs before the awaits on this async function resume.
             this._digestTasks();
-
-            // The digest above runs in the pending setImmediate() batch: this resolves after it.
-            return new Promise<void>((resolve) => setImmediate(resolve));
         };
 
         let loadProcedure: () => Promise<CivComponent | typeof CivComponent> = () => Promise.resolve(route.component as CivComponent | typeof CivComponent);

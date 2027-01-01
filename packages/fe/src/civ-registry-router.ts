@@ -574,7 +574,7 @@ export abstract class RegistryRouter extends CivComponent implements EventListen
             if (this.current !== entry) {
                 return;
             }
-            // Components it creates with what it loaded digest on their next tick, queued before this one.
+            // Components it creates with what it loaded digest on a microtask, before this macrotask.
             await new Promise((resolve) => setImmediate(resolve));
             entry.component.flush();
         }

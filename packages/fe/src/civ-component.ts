@@ -19,7 +19,7 @@ import {
 import { TrieNode } from "@civkit/core/trie";
 import { ReactiveAttrMixin, setupAttrObserver } from "./lib/attr.ts";
 import { EVENT_EMITTER_REVOKERS, EventEmitter } from "@civkit/core/event-emitter";
-import { perNextTick } from "@civkit/core/decorators/per-tick";
+import { deferred } from "@civkit/core/decorators/per-tick";
 import { unwrap } from "./lib/reactive-kit.ts";
 import { isPrimitiveLike, mixin } from "@civkit/core/lang";
 import { CivFeError } from "./error.ts";
@@ -163,7 +163,7 @@ export class CivComponent extends EventTarget {
                 this._setupReactivity();
                 Reflect.apply(activateReactivity, this, []);
                 // Not at once, even in a view transition: the subclass has yet to set its own fields.
-                this.__digestTasksOnNextTick();
+                this.__digestTasksDeferred();
                 const abortCtl = new AbortController();
                 this._revokers.add(abortCtl);
                 this._signal = abortCtl.signal;
@@ -208,7 +208,7 @@ export class CivComponent extends EventTarget {
         this._setupReactivity();
         Reflect.apply(activateReactivity, this, []);
         // Not at once, even in a view transition: the subclass has yet to set its own fields.
-        this.__digestTasksOnNextTick();
+        this.__digestTasksDeferred();
         const abortCtl = new AbortController();
         this._revokers.add(abortCtl);
         this._signal = abortCtl.signal;
@@ -2044,11 +2044,11 @@ export class CivComponent extends EventTarget {
 
             return;
         }
-        this.__digestTasksOnNextTick();
+        this.__digestTasksDeferred();
     }
 
-    @perNextTick
-    private __digestTasksOnNextTick() {
+    @deferred
+    private __digestTasksDeferred() {
         if (document.activeViewTransition) {
             this.flush();
 
