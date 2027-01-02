@@ -81,7 +81,8 @@ class LspClient {
             processId: process.pid,
             rootUri: pathToFileURL(this.root).href,
             workspaceFolders: [{ uri: pathToFileURL(this.root).href, name: 'fixture' }],
-            capabilities: {},
+            // Definition links carry the span the editor underlines: `originSelectionRange`.
+            capabilities: { textDocument: { definition: { linkSupport: true } } },
             initializationOptions: { runExternalCode: true },
         });
         this.notify('initialized', {});
@@ -188,6 +189,73 @@ describe('language service features through the mapper', () => {
             position: client.inside('src/task-item.ets', 'checked='),
         });
         assert.match(JSON.stringify(onElement.contents), /HTMLInputElement\.checked: boolean/);
+    });
+
+    it('goes from an :attr name to the element\'s property of that name, a custom element\'s included', async () => {
+        const definitionAt = async (needle: string) => {
+            const result = await client.request('textDocument/definition', {
+                textDocument: { uri: client.uri('src/task-item.ets') },
+                position: client.inside('src/task-item.ets', needle),
+            });
+
+            return (Array.isArray(result) ? result : result ? [result] : []).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
+        };
+        const src = await definitionAt('src="coverUrl"');
+        assert.ok(src.some((l) => l.startsWith('lib.dom.d.ts@')), JSON.stringify(src));
+
+        const tone = client.position('src/task-item.ets', "tone = 'info'");
+        assert.deepEqual(await definitionAt('tone="tone"'), [`task-item.ets@${tone.line}:${tone.character}`]);
+
+        const ariaLabel = await client.request('textDocument/hover', {
+            textDocument: { uri: client.uri('src/task-item.ets') },
+            position: client.inside('src/task-item.ets', 'aria-label='),
+        });
+        assert.match(JSON.stringify(ariaLabel.contents), /ariaLabel/);
+        assert.deepEqual(await definitionAt('data-role='), []);
+
+        const onComponent = await client.request('textDocument/definition', {
+            textDocument: { uri: client.uri('src/task-board.ets') },
+            position: client.inside('src/task-board.ets', 'variant='),
+        });
+        const variant = client.position('src/task-item.ets', "variant = 'plain'");
+        const locations = (Array.isArray(onComponent) ? onComponent : [onComponent]).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
+        assert.ok(locations.includes(`task-item.ets@${variant.line}:${variant.character}`), JSON.stringify(locations));
+    });
+
+    it('links just the name of an :attr or @event, not its prefix', async () => {
+        for (const needle of ['src="coverUrl"', 'click="(task', 'aria-label=']) {
+            const result = await client.request('textDocument/definition', {
+                textDocument: { uri: client.uri('src/task-item.ets') },
+                position: client.inside('src/task-item.ets', needle),
+            });
+            const at = client.position('src/task-item.ets', needle);
+            const name = needle.slice(0, needle.indexOf('='));
+            const origins = (Array.isArray(result) ? result : [result]).map((l: any) => l.originSelectionRange);
+            assert.ok(origins.length > 0, needle);
+            for (const origin of origins) {
+                assert.deepEqual(origin, { start: at, end: { line: at.line, character: at.character + name.length } }, needle);
+            }
+        }
+    });
+
+    it('goes from an @event name to its entry in the event map', async () => {
+        const result = await client.request('textDocument/hover', {
+            textDocument: { uri: client.uri('src/task-item.ets') },
+            position: client.inside('src/task-item.ets', 'click='),
+        });
+        assert.match(JSON.stringify(result.contents), /GlobalEventHandlersEventMap\[\\"click\\"\]: PointerEvent/);
+    });
+
+    it('leaves an event name that no event map declares unlinked', async () => {
+        const at = { textDocument: { uri: client.uri('src/task-item.ets') }, position: client.inside('src/task-item.ets', 'tone-change=') };
+        const hover = await client.request('textDocument/hover', at);
+        const definition = await client.request('textDocument/definition', at);
+        const typeDefinition = await client.request('textDocument/typeDefinition', at);
+        const highlights = await client.request('textDocument/documentHighlight', at);
+        const references = await client.request('textDocument/references', { ...at, context: { includeDeclaration: true } });
+        assert.deepEqual({ hover, definition, typeDefinition, highlights, references }, {
+            hover: null, definition: [], typeDefinition: [], highlights: [], references: [],
+        });
     });
 
     it('describes a private member used in an .ets template', async () => {

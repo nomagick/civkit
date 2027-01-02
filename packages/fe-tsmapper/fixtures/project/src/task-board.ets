@@ -3,7 +3,7 @@ import { TaskItem, type Task } from './task-item.ets';
 
 const boardTemplate = html`
     <ul class="board">
-        <TaskItem *for="task of tasks" .task="task"></TaskItem>
+        <TaskItem *for="task of tasks" .task="task" :variant="'compact'"></TaskItem>
     </ul>
 `;
 

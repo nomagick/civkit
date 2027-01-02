@@ -1,7 +1,7 @@
 import { analyzeForExpression, collectScopeReferences, type ScopeReference } from '@civkit/fe-aot/expr';
 import { kebabCaseToCamelCase, toKebabCase } from '@civkit/fe/casing';
 import { stripTrailingSemicolon } from '@civkit/fe/jit';
-import { attrToTrait, parseMagicProp, stringProps, type Traits } from '@civkit/fe/protocol';
+import { attrToTrait, parseEventHandler, parseMagicAttr, parseMagicDocumentEventHandler, parseMagicEventHandler, parseMagicProp, stringProps, type Traits } from '@civkit/fe/protocol';
 import { parseTemplateSpans } from '@civkit/fe/template-parser';
 import { HOLE_MARKER } from './ets-source.ts';
 import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
@@ -39,6 +39,18 @@ export interface ComponentReference {
 const COMPONENT_TAG_FEATURES = SpanMapFeature.Hover | SpanMapFeature.Definition | SpanMapFeature.TypeDefinition
     | SpanMapFeature.Implementation | SpanMapFeature.References | SpanMapFeature.DocumentHighlights;
 
+/**
+ * Language features for an `:attr` or `@event` name, which leads to the element's property or the
+ * event map's entry of that name. Renaming is left out: the attribute keeps its own spelling, in kebab case.
+ */
+const BINDING_NAME_FEATURES = SpanMapFeature.Hover | SpanMapFeature.Definition | SpanMapFeature.TypeDefinition
+    | SpanMapFeature.References | SpanMapFeature.DocumentHighlights;
+/**
+ * An `@event` name navigates and describes only: a custom event, which no event map declares, gets
+ * nothing, where references and highlights would still find the name as a string.
+ */
+const EVENT_NAME_FEATURES = SpanMapFeature.Hover | SpanMapFeature.Definition | SpanMapFeature.TypeDefinition;
+
 export interface TemplateCodeGeneratorOptions {
     access: ScopeAccess;
     /** The child components the host resolves. */
@@ -65,6 +77,8 @@ const PRELUDE = [
     + ' : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : any;',
     // `:attr`: set as the attribute's text, `null` and `undefined` as `''`.
     'type __CivAttr = string | number | bigint | boolean | null | undefined;',
+    // What an `:attr` or `@event` name is looked up in, any name allowed: it leads to the declaration, if there is one.
+    'type __CivNamed<T> = T & { [name: string]: unknown };',
     // `:class`, and DOMTokenList properties: a class string, an array of class names, or an object of class names to toggle.
     'type __CivClass = string | object | boolean | null | undefined;',
     // `:style`, and `.style`: css text, an array of declarations, or an object of them. Only names the declaration has are set.
@@ -193,7 +207,7 @@ export class TemplateCodeGenerator {
         for (const { attr, trait, expr } of traits) {
             switch (trait[0]) {
                 case 'attr':
-                    this._writeAttr(trait[1], expr, scope);
+                    this._writeAttr({ elem, classRef, attr, name: trait[1], expr, scope });
                     break;
                 case 'prop':
                     this._writeProp({ elem, classRef, attr, name: trait[1], expr, scope });
@@ -206,10 +220,12 @@ export class TemplateCodeGenerator {
                     this._writeModel(expr, scope);
                     break;
                 case 'event':
+                    this._writeBindingName({ type: 'HTMLElementEventMap', attr, name: trait[1], rest: parseMagicEventHandler(attr.name), event: true });
                     this._writeHandler({ expr, scope, elementType: elementType(elem), eventType: `__CivEvent<${JSON.stringify(trait[1])}>` });
                     break;
                 case 'documentEvent':
                     // The runtime listens on the document, and gives it as `$element`.
+                    this._writeBindingName({ type: 'DocumentEventMap', attr, name: trait[1], rest: parseMagicDocumentEventHandler(attr.name), event: true });
                     this._writeHandler({ expr, scope, elementType: 'Document', eventType: `__CivDocumentEvent<${JSON.stringify(trait[1])}>` });
                     break;
                 case 'ref':
@@ -266,14 +282,46 @@ export class TemplateCodeGenerator {
     /**
      * `:attr`: the runtime sets the value as the attribute's text, and `:class` / `:style` through
      * the element's `classList` / `style`. Written as `__civSet<Type>(<expr>);`.
+     * Its name leads to the element's property of that name, and on a child component to the
+     * component's own, as an `@Attr` property declares it.
      */
-    protected _writeAttr(name: string, expr: SourceText, scope: readonly string[]) {
-        if (!this._checkableBody(expr)) {
+    protected _writeAttr(attr: {
+        elem: TemplateElement; classRef: string | undefined; attr: TemplateAttribute; name: string;
+        expr: SourceText; scope: readonly string[];
+    }) {
+        const elemType = `__CivElement<${JSON.stringify(attr.elem.tagName)}>`;
+        this._writeBindingName({
+            type: attr.classRef ? `(typeof ${attr.classRef}.prototype) & ${elemType}` : elemType,
+            attr: attr.attr, name: attr.name, rest: parseMagicAttr(attr.attr.name),
+        });
+        if (!this._checkableBody(attr.expr)) {
             return;
         }
-        const type = name === 'class' ? '__CivClass' : name === 'style' ? '__CivStyle' : '__CivAttr';
+        const type = attr.name === 'class' ? '__CivClass' : attr.name === 'style' ? '__CivStyle' : '__CivAttr';
         this.out.append(`__civSet<${type}>(`);
-        this._writeValue(expr, scope);
+        this._writeValue(attr.expr, attr.scope);
+    }
+
+    /**
+     * The name of an `:attr` or `@event` binding, as `__civSet<__CivNamed<HTMLElementEventMap>["click"]>(null!);`:
+     * it leads to the declaration of that name in `type` where there is one, and is not reported where there is none.
+     * `rest` is the attribute name after its prefix: the name, then, for an event, any modifiers (`keydown.prevent`).
+     */
+    protected _writeBindingName(binding: { type: string; attr: TemplateAttribute; name: string; rest: string | undefined; event?: boolean; }) {
+        const rest = binding.rest;
+        if (rest === undefined) {
+            return;
+        }
+        const written = binding.attr.writtenName;
+        const start = written.length - rest.length;
+        let source = written.slice(start, start + (binding.event ? parseEventHandler(rest)[0] : rest).length);
+        if (source.text !== binding.name) {
+            // `:aria-label` is named `ariaLabel`.
+            source = source.asAtom(binding.name);
+        }
+        // TypeScript's range for the name includes its quote: anchored, it starts at the name.
+        this.out.append(`__civSet<__CivNamed<${binding.type}>`).appendAnchored('["', source)
+            .appendSource(source, { features: binding.event ? EVENT_NAME_FEATURES : BINDING_NAME_FEATURES }).append('"]>(null!);\n');
     }
 
     /**
