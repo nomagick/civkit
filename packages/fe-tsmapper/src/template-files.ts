@@ -92,8 +92,10 @@ interface CheckedTemplate {
 /** Inside a class's static block, the class itself: `this` there is its constructor. */
 const CLASS_REF = '__civClass';
 
-/** The static member an `@Emits` argument becomes, by its place among the class's: `__civEmits0`, …; templates look these up. */
+/** The static member an `@Emits` argument becomes, by its place among the class's: `__civEmits0`, …. */
 const EMITS_MEMBER = '__civEmits';
+/** The file's own key in `CivEmittedEvents`, where the types of its `@Emits` arguments go. */
+const EMITS_KEY = '__civEmitsKey';
 
 /**
  * An `.ets` file: TypeScript whose tagged templates (`html`, `xhtml`, `svg`) are type-checked.
@@ -115,12 +117,15 @@ const EMITS_MEMBER = '__civEmits';
  * Templates with neither are not checked. Tags of child components resolve through the host's
  * `@ResolveComponents`, and through the second type argument (html<A, { TaskItem: typeof TaskItem }>`...`).
  *
- * The events a named class declares with `@Emits({ … })` become the type of a static member, which
- * templates elsewhere see on the class, as they see `static events`. The argument moves into it,
- * and the decorator is checked with its type:
+ * The events a named top-level class declares with `@Emits({ … })` become the type of a static member,
+ * which the file adds to the global `CivEmittedEvents`, under a key of its own: templates anywhere see
+ * them, as the runtime keeps them in one map. The argument moves into the member, and the decorator is
+ * checked with its type:
  *
  *     @Emits({ picked: CustomEvent<Task> }) class A { … }
  *       ->  @Emits(null! as typeof A.__civEmits0) class A { … static readonly __civEmits0 = { picked: CustomEvent<Task> }; }
+ *           declare const __civEmitsKey: unique symbol;
+ *           declare global { interface CivEmittedEvents { [__civEmitsKey]: typeof A.__civEmits0; } }
  */
 export class EtsTemplateFile {
     readonly source: EtsSourceFile;
@@ -150,7 +155,7 @@ export class EtsTemplateFile {
         for (const cls of this.source.classes) {
             // Not one holding a checked template: the template maps in place.
             const moved = cls.emits.filter((arg) => !checked.some((x) => x.template.literal.start < arg.end && arg.start < x.template.literal.end));
-            if (cls.name && !cls.ambient && cls.bodyEnd !== undefined && moved.length) {
+            if (cls.name && cls.topLevel && !cls.ambient && cls.bodyEnd !== undefined && moved.length) {
                 emitting.set(cls, moved);
             }
         }
@@ -188,6 +193,10 @@ export class EtsTemplateFile {
         }
         out.appendOriginal(this.content, cursor, this.content.length);
         atEnd.forEach((x) => this._writeCheck(out, x));
+        if (emitting.size) {
+            const types = [...emitting].flatMap(([cls, args]) => args.map((_, idx) => `typeof ${cls.name}.${EMITS_MEMBER}${idx}`));
+            out.append(`\ndeclare const ${EMITS_KEY}: unique symbol;\ndeclare global { interface CivEmittedEvents { [${EMITS_KEY}]: ${types.join(' | ')}; } }\n`);
+        }
 
         return { ...out.build('.ts'), diagnostics: this.diagnostics };
     }

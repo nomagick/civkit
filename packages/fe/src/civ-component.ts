@@ -54,10 +54,18 @@ export const CIV_SCOPED_SHEET_CACHE = new Map<string, CSSStyleSheet>();
 export type CivEventType = abstract new (...args: any[]) => Event;
 export type CivEvents = Record<string, CivEventType | readonly CivEventType[]>;
 
+declare global {
+    /**
+     * The events declared anywhere, for type checking: each entry is a map of event names to event classes
+     * (or events), like an `@Emits` argument. fe-tsmapper adds one entry per `.ets` file that uses `@Emits`;
+     * elsewhere, add your own: `interface CivEmittedEvents { taskTag: { tagged: CustomEvent<string> } }`.
+     */
+    interface CivEmittedEvents { }
+}
+
 export class CivComponent extends EventTarget {
     static mode: string = 'auto'; // auto | dom | shadow
     static components: Record<string, typeof CivComponent> = {};
-    static events: CivEvents = {};
     static customElementRegistry: CustomElementRegistry = customElements;
     static expressionMap: Map<string, ExprFn> = new Map();
     static generatorExpressionMap: Map<string, GenExprFn> = new Map();
@@ -2405,22 +2413,12 @@ export function ResolveComponents(mappings: Record<string, typeof CivComponent>)
     };
 }
 
-export function Emits(events: CivEvents) {
-    return function (target: (abstract new (...args: any[]) => CivComponent) & Pick<typeof CivComponent, 'events'>) {
-        if (typeof target !== 'function') {
-            throw new TypeError("Emits decorator is intended for class constructors, not for class instances.");
-        }
-        if (!isCivComponent(target.prototype)) {
-            throw new TypeError("Emits decorator is intended for sub-class of CivComponent.");
-        }
-        if (!target.hasOwnProperty('events')) {
-            target.events = Object.create(target.events || null);
-        }
-        for (const [name, types] of Object.entries(events)) {
-            const known = target.events[name];
-            target.events[name] = known ? [...[known].flat(), ...[types].flat()] : types;
-        }
-    };
+/**
+ * Declares the events a component emits, for type checking only: it does nothing at runtime.
+ * In `.ets` files, fe-tsmapper adds them to the global `CivEmittedEvents`.
+ */
+export function Emits(_events: CivEvents) {
+    return function (_target: abstract new (...args: any[]) => CivComponent) { };
 }
 
 export function CustomElement(tagName: string, iExtends?: string) {

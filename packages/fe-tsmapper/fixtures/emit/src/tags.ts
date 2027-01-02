@@ -8,3 +8,8 @@ export function Template(text: string) {
         target.template = text;
     };
 }
+
+declare global {
+    // Declared by @civkit/fe: where the mapper looks up the events declared with `@Emits`.
+    interface CivEmittedEvents { }
+}

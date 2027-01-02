@@ -68,20 +68,20 @@ const MODEL_VALUE = '$__civ_value';
 /** Synthesized helper types, declared at the top of every generated template block. */
 const PRELUDE = [
     'type __CivScope<T> = T & Omit<typeof globalThis, keyof T>;',
-    'type __CivEvent<K extends string> = K extends keyof HTMLElementEventMap ? HTMLElementEventMap[K] : CustomEvent<any>;',
-    // The events a child component declares: its `static events`, unless that is only the base's, and each `@Emits`
-    // argument, which the mapper keeps as `__civEmits0`, …. Each is a map of event names to event classes.
-    'type __CivOwnEvents<M> = string extends keyof M ? never : M;',
-    'type __CivEventMaps<C> = __CivOwnEvents<C extends { events: infer M } ? M : never> | C[keyof C & `__civEmits${number}`];',
-    'type __CivEventOf<T> = T extends readonly (infer E)[] ? __CivEventOf<E> : T extends abstract new (...args: any) => infer I ? I : never;',
-    'type __CivDeclaredEvent<M, K> = M extends unknown ? K extends keyof M ? __CivEventOf<M[K]> : never : never;',
-    // Any of the classes declared for the name, or the standard event of that name; neither, then `__CivEvent`.
-    'type __CivComponentEvent<C, K extends string> = [__CivDeclaredEvent<__CivEventMaps<C>, K>] extends [never] ? __CivEvent<K>'
-    + ' : __CivDeclaredEvent<__CivEventMaps<C>, K> | (K extends keyof HTMLElementEventMap ? HTMLElementEventMap[K] : never);',
-    // Where an event name on a child component is declared: the standard map, and each of the component's.
+    // The events declared anywhere, as an event is handled wherever it reaches: each entry of `CivEmittedEvents`
+    // (one per `.ets` file using `@Emits`, which the mapper adds) is a map of event names to event classes, or events.
+    'type __CivEventMaps = CivEmittedEvents[keyof CivEmittedEvents];',
+    'type __CivEventOf<T> = T extends readonly (infer E)[] ? __CivEventOf<E> : T extends Event ? T'
+    + ' : T extends abstract new (...args: any) => infer I ? I : never;',
+    'type __CivDeclaredEvent<K> = __CivEventMaps extends infer M ? M extends unknown ? K extends keyof M ? __CivEventOf<M[K]> : never : never : never;',
+    // Any of the events declared for the name, or the standard event of that name in `S`; neither, then a `CustomEvent`.
+    'type __CivEventIn<S, K extends string> = [__CivDeclaredEvent<K>] extends [never] ? K extends keyof S ? S[K] : CustomEvent<any>'
+    + ' : __CivDeclaredEvent<K> | (K extends keyof S ? S[K] : never);',
+    'type __CivEvent<K extends string> = __CivEventIn<HTMLElementEventMap, K>;',
+    'type __CivDocumentEvent<K extends string> = __CivEventIn<DocumentEventMap, K>;',
+    // Where an event name is declared: the standard map `S`, and each declared one.
     'type __CivAllOf<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;',
-    'type __CivComponentEventMap<C> = HTMLElementEventMap & __CivAllOf<__CivEventMaps<C>>;',
-    'type __CivDocumentEvent<K extends string> = K extends keyof DocumentEventMap ? DocumentEventMap[K] : CustomEvent<any>;',
+    'type __CivEventMap<S> = S & __CivAllOf<__CivEventMaps>;',
     'type __CivElement<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K]'
     + ' : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : HTMLElement;',
     // What a `.prop` binding is checked against: the element the tag names; any other tag is not checked.
@@ -232,19 +232,12 @@ export class TemplateCodeGenerator {
                     this._writeModel(expr, scope);
                     break;
                 case 'event':
-                    // On a child component, the events it declares too.
-                    this._writeBindingName({
-                        type: classRef ? `__CivComponentEventMap<typeof ${classRef}>` : 'HTMLElementEventMap',
-                        attr, name: trait[1], rest: parseMagicEventHandler(attr.name), event: true,
-                    });
-                    this._writeHandler({
-                        expr, scope, elementType: elementType(elem),
-                        eventType: classRef ? `__CivComponentEvent<typeof ${classRef}, ${JSON.stringify(trait[1])}>` : `__CivEvent<${JSON.stringify(trait[1])}>`,
-                    });
+                    this._writeBindingName({ type: '__CivEventMap<HTMLElementEventMap>', attr, name: trait[1], rest: parseMagicEventHandler(attr.name), event: true });
+                    this._writeHandler({ expr, scope, elementType: elementType(elem), eventType: `__CivEvent<${JSON.stringify(trait[1])}>` });
                     break;
                 case 'documentEvent':
                     // The runtime listens on the document, and gives it as `$element`.
-                    this._writeBindingName({ type: 'DocumentEventMap', attr, name: trait[1], rest: parseMagicDocumentEventHandler(attr.name), event: true });
+                    this._writeBindingName({ type: '__CivEventMap<DocumentEventMap>', attr, name: trait[1], rest: parseMagicDocumentEventHandler(attr.name), event: true });
                     this._writeHandler({ expr, scope, elementType: 'Document', eventType: `__CivDocumentEvent<${JSON.stringify(trait[1])}>` });
                     break;
                 case 'ref':

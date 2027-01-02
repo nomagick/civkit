@@ -30,9 +30,9 @@ Use [an `.ets` file](../../fe-examples/basics/checked-counter/app.ets) for inlin
 
 ## Typed component events
 
-Declare events on `TaskItem` with `static override events = { taskPicked: CustomEvent<Task> }`. In `.ets` files the mapper also reads `@Emits({ taskPicked: CustomEvent<Task> })`. The decorator adds to inherited declarations.
+Declare events with `@Emits({ taskPicked: CustomEvent<Task> })` on `TaskItem`. Declarations are global, not per component: an event bubbles, so it can be handled on any element. The decorator does nothing at runtime. In `.ets` files the mapper adds them to the global interface `CivEmittedEvents`. In `.ts` files, add the entry yourself: `declare global { interface CivEmittedEvents { taskItem: { taskPicked: CustomEvent<Task> } } }`.
 
-In a parent that resolves `TaskItem`, the mapper infers `$event.detail` as `Task` and checks the call to `pick`. Go to definition on `@task-picked` opens the child’s declaration.
+In any template, the mapper infers `$event.detail` of `@task-picked` as `Task` and checks the call to `pick`. Go to definition on `@task-picked` opens the declaration.
 
 ```html
 <TaskItem .task="task" @task-picked="pick($event.detail)"></TaskItem>

@@ -246,7 +246,7 @@ describe('language service features through the mapper', () => {
         assert.match(JSON.stringify(result.contents), /GlobalEventHandlersEventMap\[\\"click\\"\]: PointerEvent/);
     });
 
-    it('goes from an @event name on a child component to the events it declares, by @Emits or static events', async () => {
+    it('goes from an @event name to the events declared anywhere, by @Emits or CivEmittedEvents', async () => {
         const definitionAt = async (needle: string) => {
             const result = await client.request('textDocument/definition', {
                 textDocument: { uri: client.uri('src/task-board.ets') },
@@ -257,7 +257,7 @@ describe('language service features through the mapper', () => {
         };
         const picked = client.position('src/task-item.ets', 'taskPicked:');
         assert.deepEqual(await definitionAt('task-picked='), [`task-item.ets@${picked.line}:${picked.character}`]);
-        const tagged = client.position('src/task-tag.ts', 'tagged:');
+        const tagged = client.position('src/task-tag.ts', 'tagged: CustomEvent<string>;');
         assert.deepEqual(await definitionAt('tagged='), [`task-tag.ts@${tagged.line}:${tagged.character}`]);
 
         const event = await client.request('textDocument/hover', {
@@ -265,6 +265,12 @@ describe('language service features through the mapper', () => {
             position: client.inside('src/task-board.ets', '$event)" @click'),
         });
         assert.match(JSON.stringify(event.contents), /CustomEvent<Task> \| ErrorEvent/);
+        // On an element too, as the event bubbles to it.
+        const bubbled = await client.request('textDocument/hover', {
+            textDocument: { uri: client.uri('src/task-board.ets') },
+            position: client.inside('src/task-board.ets', '$event)">'),
+        });
+        assert.match(JSON.stringify(bubbled.contents), /CustomEvent<Task> \| ErrorEvent/);
     });
 
     it('leaves an event name that no event map declares unlinked', async () => {

@@ -3,7 +3,7 @@ import { TaskItem, type Task } from './task-item.ets';
 import { TaskTag } from './task-tag.ts';
 
 const boardTemplate = html`
-    <ul class="board">
+    <ul class="board" @removed="dropped($event)">
         <TaskItem *for="task of tasks" .task="task" :variant="'compact'"
             @task-picked="pick($event.detail)" @removed="dropped($event)" @click="clicked($event)"></TaskItem>
         <TaskTag @tagged="tag = $event.detail"></TaskTag>

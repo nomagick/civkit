@@ -12,6 +12,7 @@ import {
     isPropertyDeclaration,
     isPropertySignatureDeclaration,
     isShorthandPropertyAssignment,
+    isSourceFile,
     isStringLiteral,
     isTaggedTemplateExpression,
     isTypeLiteralNode,
@@ -53,6 +54,8 @@ export interface EtsClass {
     emits: SourceRange[];
     /** Declared with `declare`, or inside an ambient context: nothing there runs. */
     ambient: boolean;
+    /** Declared at the top level of the file, where the whole file can name it. */
+    topLevel: boolean;
     /** Offset of the `}` closing the class body; absent while it is missing, as during an edit. */
     bodyEnd?: number;
     /** Names its decorators and property initializers refer to: the templates set on it, among others. */
@@ -168,6 +171,7 @@ export class EtsSourceFile {
             components: this._readComponents(node),
             emits: this._readEmits(node),
             ambient: declared || (node.flags & NodeFlags.Ambient) !== 0,
+            topLevel: isSourceFile(node.parent),
             bodyEnd: this.text[closingBrace] === '}' ? closingBrace : undefined,
             references: this._readReferences(node),
         };
