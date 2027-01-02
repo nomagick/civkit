@@ -159,6 +159,21 @@ export async function setupDomEnvironment(): Promise<() => void> {
     if (globalThis.customElements && typeof (globalThis.customElements as any).getName !== 'function') {
         (globalThis.customElements as any).getName = () => null;
     }
+    // JSDOM 20 predates AbortSignal.any(), which the browsers civ-fe supports have.
+    if (typeof globalThis.AbortSignal.any !== 'function') {
+        globalThis.AbortSignal.any = (signals: Iterable<AbortSignal>) => {
+            const ctl = new globalThis.AbortController();
+            for (const signal of signals) {
+                if (signal.aborted) {
+                    ctl.abort(signal.reason);
+                    break;
+                }
+                signal.addEventListener('abort', () => ctl.abort(signal.reason), { once: true, signal: ctl.signal });
+            }
+
+            return ctl.signal;
+        };
+    }
     if (!('adoptedStyleSheets' in window.document)) {
         Object.defineProperty(window.document, 'adoptedStyleSheets', { value: [], configurable: true, writable: true });
     }

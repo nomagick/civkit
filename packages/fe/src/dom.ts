@@ -4,6 +4,8 @@ import type { CivComponent } from "./civ-component.ts";
 export enum DomMaintenanceTaskType {
     ATTR_SYNC = 'attrSync',
     PROP_SYNC = 'propSync',
+    /** A property of the element itself, even where a child component replaces it (`:class`, `:style`). */
+    ELEMENT_PROP_SYNC = 'elementPropSync',
     MODEL_SYNC = 'modelSync',
     TPL_SYNC = 'tplSync',
     EVENT_BRIDGE = 'eventBridge',
@@ -21,7 +23,7 @@ export interface AttrSyncTask {
 }
 
 export interface PropSyncTask {
-    type: DomMaintenanceTaskType.PROP_SYNC;
+    type: DomMaintenanceTaskType.PROP_SYNC | DomMaintenanceTaskType.ELEMENT_PROP_SYNC;
     tgt: CivComponent | Element;
     prop: string;
     expr: string;

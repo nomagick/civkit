@@ -6,14 +6,19 @@ Templates stay plain strings at runtime; nothing about them changes. For type-ch
 
 | Template | Checked as |
 |---|---|
-| `{{ expr }}`, `:attr`, `.prop`, `*text`, `*html` | `expr;` |
+| `{{ expr }}`, `*text`, `*html` | `expr;` |
+| `.prop="expr"` | set on the element: `expr` must fit `HTMLInputElement['prop']` (by the tag). On a child component, its property instead |
+| `:attr="expr"` | set as the attribute's text: `expr` must be a string, number, bigint, boolean, `null` or `undefined` |
+| `:class` / `:style` | a string, an array (class names / declarations), or an object: class names to toggle / declarations, whose names are checked. Set on the element, also on a child component's |
 | `*for="[i, item] of items.entries()"` | `for (const [i, item] of this.items.entries()) { …the element… }` |
 | `*if` / `*elif` / `*else` | `if / else if / else`, so types narrow inside |
-| `@click="…"`, `@@keydown="…"` | a block with `$event: PointerEvent` (from the event name) and `$element` (from the tag) |
-| `$ref="…"` / `ref:` | a block with `$element` |
+| `@click="…"`, `@@keydown="…"` | a block with `$event: PointerEvent` (from the event name) and `$element` (from the tag; the `document` for `@@`). A function value must take the event, as the runtime calls it with it, with the component as `this`: `@click="store.save"` is reported when `save` declares `this: Store`. Write `store.save($event)` or `($ev) => store.save($ev)` |
+| `$ref="…"` / `ref:` | a block with `$element`. A function value must take the element |
 | `*model="target"` | `target = value;`, so the target must be assignable |
 
 Names resolve the way the runtime resolves them: template locals first (loop variables, `$event`, `$element`), then the component, then globals.
+
+`.prop` follows what the runtime does with the value. On an element, `null` and `undefined` are accepted where the runtime sets them as `''` (`value`, `title`, `id`, …), and by boolean properties. A `DOMTokenList` property (`.class-list`) takes what `:class` takes, `.style` what `:style` takes. On a tag that is neither a known element (`HTMLElementTagNameMap`, `SVGElementTagNameMap`) nor a resolved child component, `.prop` is not checked: declare a custom element in `HTMLElementTagNameMap` to have it checked. On an element or a component, the property name leads to its declaration (go to definition, hover, rename). `.filter-key` is the property `filterKey`.
 
 In `.ets` files, the tag of a child component (`<TaskItem>`, `</TaskItem>`) leads to its class: go to definition, hover and find references. Tags resolve through the host class's own `@ResolveComponents({ … })` decorators and `static components = { … }` initializer, and through the template's second type argument, which takes precedence: `html<TaskList, { TaskItem: typeof TaskItem }>\`…\``. Keys match tag names regardless of case, as the runtime matches them. Only entries whose value names a class are followed (`TaskItem`, `'task-row': rows.TaskRow`, `typeof rows.TaskRow`). Spreads, computed keys and inherited components are not.
 
@@ -125,4 +130,5 @@ TypeScript treats these as syntax errors. Until they are fixed, the file is not 
 - **Rename from a cursor at an identifier's first character.** Renaming from a template fails when the cursor sits exactly on the first character of an identifier that directly follows other expression text, as in `Math.round(progress)`. TypeScript resolves that boundary to the preceding mapped text. Anywhere else in the identifier works.
 - **Templates with `${…}` holes.** Expressions containing a hole are not checked.
 - **Child-component tags in `.html` files.** Their tags do not lead to the component class: the components are declared in the sibling `.ts` file, which the mapper does not read.
-- **Child-component bindings.** `.prop` on a child component (`<TaskItem .task="…">`) is checked as an expression, not against the child component's property type.
+- **`this` of handlers.** A function used as a handler is checked against the component as `this` only where it declares a `this` parameter. A method that uses `this` without declaring it is not reported.
+- **Read-only properties.** `.prop` is checked against the type the property reads as, so setting a `readonly` property is not reported.

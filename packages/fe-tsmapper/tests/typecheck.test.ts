@@ -46,7 +46,25 @@ describe('type-checking templates through tsc --runExternalCode', () => {
     it('reports each template mistake on the template text', () => {
         const { errors, output } = check('errors');
         const widget = 'src/widget.ets';
+        const bindings = 'src/bindings.ets';
         assert.deepEqual(errors, [
+            // `.prop` against the element's property, or the child component's; `:attr` as the attribute's text.
+            { ...at('errors', bindings, 'count" .valu'), code: 'TS2345' },
+            { ...at('errors', bindings, 'valu='), code: 'TS2551' },
+            { ...at('errors', bindings, 'maybe" .checked'), code: 'TS2345' },
+            { ...at('errors', bindings, 'items" :title'), code: 'TS2345' },
+            { ...at('errors', bindings, 'colr'), code: 'TS2353' },
+            { ...at('errors', bindings, 'count"></p>'), code: 'TS2345' },
+            { ...at('errors', bindings, 'label" .secret'), code: 'TS2345' },
+            { ...at('errors', bindings, 'count" .missing-prop'), code: 'TS2345' },
+            { ...at('errors', bindings, 'missing-prop'), code: 'TS2339' },
+            // A handler whose value is a function: it must take the event, or for `$ref` the element.
+            { ...at('errors', bindings, 'onSave" @keydown'), code: 'TS2769' },
+            { ...at('errors', bindings, 'onInput"></button>'), code: 'TS2769' },
+            // Called with the component as `this`, not the store.
+            { ...at('errors', bindings, 'store.save" @dblclick'), code: 'TS2769' },
+            { ...at('errors', bindings, 'onKey" @change'), code: 'TS2769' },
+            { ...at('errors', bindings, 'maybe ? onSave'), code: 'TS2769' },
             { ...at('errors', 'src/panel-view.html', 'notOnPanel'), code: 'TS7053' },
             { ...at('errors', widget, 'missingAfterEntity'), code: 'TS2339' },
             { ...at('errors', widget, 'missingName'), code: 'TS2339' },

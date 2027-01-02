@@ -174,6 +174,22 @@ describe('language service features through the mapper', () => {
         assert.match(JSON.stringify(result.contents), /class TaskItem/);
     });
 
+    it('goes from a .prop binding to the property it sets: on a child component, on an element', async () => {
+        const onComponent = await client.request('textDocument/definition', {
+            textDocument: { uri: client.uri('src/task-board.ets') },
+            position: client.inside('src/task-board.ets', 'task="task"'),
+        });
+        const decl = client.position('src/task-item.ets', 'task?: Task');
+        const locations = (Array.isArray(onComponent) ? onComponent : [onComponent]).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
+        assert.deepEqual(locations, [`task-item.ets@${decl.line}:${decl.character}`]);
+
+        const onElement = await client.request('textDocument/hover', {
+            textDocument: { uri: client.uri('src/task-item.ets') },
+            position: client.inside('src/task-item.ets', 'checked='),
+        });
+        assert.match(JSON.stringify(onElement.contents), /HTMLInputElement\.checked: boolean/);
+    });
+
     it('describes a private member used in an .ets template', async () => {
         const result = await client.request('textDocument/hover', {
             textDocument: { uri: client.uri('src/task-item.ets') },

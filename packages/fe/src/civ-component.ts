@@ -5,7 +5,7 @@ import {
     attachedEventName, detachEventName, moveEventName, movedEventName,
     attrToTrait, componentFlagClass, isMagicForAttr, isMagicForTemplateElement,
     significantFlagClass, subtreeTemplateFlagClass, condTemplateFlagClass,
-    Traits, EventHandlerTrait,
+    Traits, EventHandlerTrait, stringProps,
 } from "./protocol.ts";
 import { GeneratorFunction } from "./utils/lang.ts";
 import { jitExpression, jitForExpression, jitInterpolation, jitModelExpression } from "./utils/jit.ts";
@@ -38,12 +38,6 @@ export type JitFallbackPolicy = 'ignore' | 'warn' | 'throw';
 type WatcherOpts = { signal?: AbortSignal, immediate?: boolean, once?: boolean; };
 
 const ANY_WRITE_OP_TRIGGER = '__civ_any_write_op_trigger__';
-
-const stringProps = new Set([
-    'textContent', 'innerHTML', 'innerText', 'value', 'placeholder', 'title', 'aria-label',
-    'spellcheck', 'autocapitalize', 'autocomplete', 'autocorrect',
-    'lang', 'dir', 'id', 'style',
-]);
 
 // @ts-ignore
 const moveFunc: <T extends Node>(this: T, node: Node, anchor: Node | null) => T = 'moveBefore' in Element.prototype ? Element.prototype.moveBefore : Element.prototype.insertBefore;
@@ -810,7 +804,7 @@ export class CivComponent extends EventTarget {
                         const [attrName, expr] = args;
                         if (attrName === 'class') {
                             this._trackTask({
-                                type: DomMaintenanceTaskType.PROP_SYNC,
+                                type: DomMaintenanceTaskType.ELEMENT_PROP_SYNC,
                                 tgt: el,
                                 prop: 'classList',
                                 expr,
@@ -819,7 +813,7 @@ export class CivComponent extends EventTarget {
                             break;
                         } else if (attrName === 'style') {
                             this._trackTask({
-                                type: DomMaintenanceTaskType.PROP_SYNC,
+                                type: DomMaintenanceTaskType.ELEMENT_PROP_SYNC,
                                 tgt: el,
                                 prop: 'style',
                                 expr,
@@ -1352,7 +1346,7 @@ export class CivComponent extends EventTarget {
                     sub: task.tgt,
                     prop: task.prop,
                     val: value,
-                    fn: DOMTokenListSync,
+                    fn: task.type === DomMaintenanceTaskType.ELEMENT_PROP_SYNC && task.prop === 'classList' ? classListSync : DOMTokenListSync,
                 });
             } else if (curVal instanceof CSSStyleDeclaration) {
                 this._setConstruction(task, {
@@ -1791,7 +1785,8 @@ export class CivComponent extends EventTarget {
                             this._handleAttrSyncTask(task);
                             break;
                         }
-                        case DomMaintenanceTaskType.PROP_SYNC: {
+                        case DomMaintenanceTaskType.PROP_SYNC:
+                        case DomMaintenanceTaskType.ELEMENT_PROP_SYNC: {
                             this._handlePropSyncTask(task);
                             break;
                         }
@@ -2234,6 +2229,10 @@ function DOMTokenListSync(task: SetPropTask) {
     if (!(list instanceof DOMTokenList)) {
         return;
     }
+    if (Array.isArray(val)) {
+        list.value = val.join(' ');
+        return;
+    }
     if (typeof val === 'object' && val !== null) {
         for (const [k, v] of Object.entries(val)) {
             if (v) {
@@ -2244,15 +2243,27 @@ function DOMTokenListSync(task: SetPropTask) {
         }
         return;
     }
-    if (Array.isArray(val)) {
-        list.value = val.join(' ');
-        return;
-    }
     if (typeof val === 'string') {
         list.value = val;
         return;
     }
     list.value = '';
+}
+
+/** Classes the runtime puts on elements to mark them. */
+const flagClasses: ReadonlySet<string> = new Set([significantFlagClass, subtreeTemplateFlagClass, condTemplateFlagClass, componentFlagClass]);
+
+/**
+ * `:class`: as {@link DOMTokenListSync}, but the runtime's own classes stay when a string or an
+ * array replaces the list: its flags, and the class of the component this is the element of.
+ */
+function classListSync(task: SetPropTask) {
+    const el = task.sub as Element;
+    const comp = elementToComponentMap.get(el);
+    const compClass = comp ? identify(comp.constructor as typeof CivComponent) : undefined;
+    const internal = [...el.classList].filter((cls) => cls === compClass || flagClasses.has(cls));
+    DOMTokenListSync(task);
+    el.classList.add(...internal);
 }
 
 function selectOptionsSync(task: SetPropTask) {
@@ -2315,6 +2326,13 @@ function CSSStyleDeclarationSync(task: SetPropTask) {
     if (!(style instanceof CSSStyleDeclaration)) {
         return;
     }
+    if (Array.isArray(val)) {
+        style.cssText = val.map((x) => {
+            const txt = `${x}`.trim();
+            return txt.endsWith(';') ? txt : `${txt};`;
+        }).join('\n');
+        return;
+    }
     if (typeof val === 'object' && val !== null) {
         for (const [k, v] of Object.entries(val)) {
             if (k in style) {
@@ -2322,13 +2340,6 @@ function CSSStyleDeclarationSync(task: SetPropTask) {
                 Reflect.set(style, k, normalizedValue);
             }
         }
-        return;
-    }
-    if (Array.isArray(val)) {
-        style.cssText = val.map((x) => {
-            const txt = `${x}`.trim();
-            return txt.endsWith(';') ? txt : `${txt};`;
-        }).join('\n');
         return;
     }
     if (typeof val === 'string') {

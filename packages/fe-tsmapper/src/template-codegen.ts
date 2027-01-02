@@ -1,7 +1,7 @@
 import { analyzeForExpression, collectScopeReferences, type ScopeReference } from '@civkit/fe-aot/expr';
 import { kebabCaseToCamelCase, toKebabCase } from '@civkit/fe/casing';
 import { stripTrailingSemicolon } from '@civkit/fe/jit';
-import { attrToTrait, type Traits } from '@civkit/fe/protocol';
+import { attrToTrait, parseMagicProp, stringProps, type Traits } from '@civkit/fe/protocol';
 import { parseTemplateSpans } from '@civkit/fe/template-parser';
 import { HOLE_MARKER } from './ets-source.ts';
 import { MappedCodeBuilder, TEMPLATE_FEATURES } from './mapped-code.ts';
@@ -60,13 +60,43 @@ const PRELUDE = [
     'type __CivDocumentEvent<K extends string> = K extends keyof DocumentEventMap ? DocumentEventMap[K] : CustomEvent<any>;',
     'type __CivElement<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K]'
     + ' : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : HTMLElement;',
+    // What a `.prop` binding is checked against: the element the tag names; any other tag is not checked.
+    'type __CivTarget<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K]'
+    + ' : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : any;',
+    // `:attr`: set as the attribute's text, `null` and `undefined` as `''`.
+    'type __CivAttr = string | number | bigint | boolean | null | undefined;',
+    // `:class`, and DOMTokenList properties: a class string, an array of class names, or an object of class names to toggle.
+    'type __CivClass = string | object | boolean | null | undefined;',
+    // `:style`, and `.style`: css text, an array of declarations, or an object of them. Only names the declaration has are set.
+    'type __CivStyleValue = string | number | null | undefined;',
+    'type __CivStyleProps = { [K in keyof CSSStyleDeclaration]?: __CivStyleValue };',
+    'interface __CivStyleObject extends __CivStyleProps { [K: `${string}-${string}`]: __CivStyleValue; }',
+    'type __CivStyle = string | readonly string[] | false | null | undefined | __CivStyleObject;',
+    // `.prop` on an element, by the type it reads as. A boolean property takes a nullable value as false.
+    'type __CivProp<T> = T extends DOMTokenList ? __CivClass : T extends CSSStyleDeclaration ? __CivStyle'
+    + ' : T extends boolean ? T | null | undefined : T;',
+    'const __civSet: <T>(value: T) => void = null!;',
+    // An event handler or element reference: any value, but a function must take what the runtime calls it with,
+    // and the component as `this` where it declares a `this`. `@click="store.save"` with `save(this: Store)` is wrong.
+    'type __CivHandler<V, A> = [Extract<V, (...args: never) => unknown>] extends [(this: __CivHost, arg: A) => unknown]'
+    + ' ? unknown : Exclude<V, (...args: never) => unknown> | ((this: __CivHost, arg: A) => unknown);',
+    // The first signature types the parameter of an arrow function written in place, as in `($ev) => save($ev)`.
+    // In the second, `A` is taken from `arg` alone: a handler's parameter does not widen it.
+    'const __civHandler: { <A>(arg: A, value: (this: __CivHost, arg: A) => unknown): void;'
+    + ' <A, V>(arg: A, value: V & __CivHandler<V, NoInfer<A>>): void; } = null!;',
     'const __civAny: any = undefined;',
 ].join('\n');
 
 interface ElementTrait {
+    attr: TemplateAttribute;
     trait: Traits[number];
     /** The attribute value, trimmed as the runtime trims it. */
     expr: SourceText;
+}
+
+/** The type of an element, by its tag name. */
+function elementType(elem: TemplateElement) {
+    return `__CivElement<${JSON.stringify(elem.tagName)}>`;
 }
 
 /**
@@ -95,7 +125,7 @@ export class TemplateCodeGenerator {
 
     /** Opens the block's scope: helper types, and `__s`, the component of type `hostType`. */
     writePrelude(hostType: string) {
-        this.out.append(`${PRELUDE}\nconst __s = this as unknown as __CivScope<${hostType}>;\n`);
+        this.out.append(`${PRELUDE}\ntype __CivHost = ${hostType};\nconst __s = this as unknown as __CivScope<__CivHost>;\n`);
     }
 
     writeNodes(nodes: readonly TemplateNode[], scope: readonly string[]) {
@@ -160,10 +190,14 @@ export class TemplateCodeGenerator {
             closers++;
         }
 
-        for (const { trait, expr } of traits) {
+        for (const { attr, trait, expr } of traits) {
             switch (trait[0]) {
                 case 'attr':
+                    this._writeAttr(trait[1], expr, scope);
+                    break;
                 case 'prop':
+                    this._writeProp({ elem, classRef, attr, name: trait[1], expr, scope });
+                    break;
                 case 'bind':
                 case 'html':
                     this._writeStatement(expr, scope);
@@ -172,13 +206,14 @@ export class TemplateCodeGenerator {
                     this._writeModel(expr, scope);
                     break;
                 case 'event':
-                    this._writeHandler({ expr, scope, tagName: elem.tagName, eventType: `__CivEvent<${JSON.stringify(trait[1])}>` });
+                    this._writeHandler({ expr, scope, elementType: elementType(elem), eventType: `__CivEvent<${JSON.stringify(trait[1])}>` });
                     break;
                 case 'documentEvent':
-                    this._writeHandler({ expr, scope, tagName: elem.tagName, eventType: `__CivDocumentEvent<${JSON.stringify(trait[1])}>` });
+                    // The runtime listens on the document, and gives it as `$element`.
+                    this._writeHandler({ expr, scope, elementType: 'Document', eventType: `__CivDocumentEvent<${JSON.stringify(trait[1])}>` });
                     break;
                 case 'ref':
-                    this._writeHandler({ expr, scope, tagName: elem.tagName });
+                    this._writeHandler({ expr, scope, elementType: elementType(elem) });
                     break;
             }
         }
@@ -218,7 +253,7 @@ export class TemplateCodeGenerator {
             const expr = value.slice(leading, leading + value.text.trim().length);
             const trait = attrToTrait(attr.name, expr.text);
             if (trait) {
-                traits.push({ trait, expr });
+                traits.push({ attr, trait, expr });
                 if (!this.xml && NAMED_TRAITS.has(trait[0]) && attr.writtenName.text !== attr.name) {
                     this._reportCase(attr);
                 }
@@ -226,6 +261,65 @@ export class TemplateCodeGenerator {
         }
 
         return traits;
+    }
+
+    /**
+     * `:attr`: the runtime sets the value as the attribute's text, and `:class` / `:style` through
+     * the element's `classList` / `style`. Written as `__civSet<Type>(<expr>);`.
+     */
+    protected _writeAttr(name: string, expr: SourceText, scope: readonly string[]) {
+        if (!this._checkableBody(expr)) {
+            return;
+        }
+        const type = name === 'class' ? '__CivClass' : name === 'style' ? '__CivStyle' : '__CivAttr';
+        this.out.append(`__civSet<${type}>(`);
+        this._writeValue(expr, scope);
+    }
+
+    /**
+     * `.prop`: the runtime sets the property on the element, or on the instance of a child component.
+     * Written as `__civSet<Type>(<expr>);`, the type naming the property, which maps to its name in
+     * the attribute: `typeof __e.value` on an element, `(typeof TaskItem.prototype)["task"]` on a
+     * component, by element access so that its private members are reached as the runtime does.
+     */
+    protected _writeProp(prop: {
+        elem: TemplateElement; classRef: string | undefined; attr: TemplateAttribute; name: string;
+        expr: SourceText; scope: readonly string[];
+    }) {
+        if (!this._checkableBody(prop.expr)) {
+            return;
+        }
+        const written = prop.attr.writtenName;
+        let name = written.slice(written.length - (parseMagicProp(prop.attr.name) ?? '').length);
+        if (name.text !== prop.name) {
+            // `.filter-key` sets `filterKey`.
+            name = name.asAtom(prop.name);
+        }
+        if (prop.classRef) {
+            this.out.append(`__civSet<(typeof ${prop.classRef}.prototype)`)
+                .appendAnchored('["', name).appendSource(name, { features: TEMPLATE_FEATURES }).append('"]>(');
+            this._writeValue(prop.expr, prop.scope);
+
+            return;
+        }
+        this.out.append(`{\nconst __e = null! as __CivTarget<${JSON.stringify(prop.elem.tagName)}>;\n`)
+            .append('__civSet<__CivProp<typeof __e.').appendSource(name, { features: TEMPLATE_FEATURES })
+            // The runtime sets these to `''` for `null` and `undefined`.
+            .append(stringProps.has(prop.name) ? '> | null | undefined>(' : '>>(');
+        this._writeValue(prop.expr, prop.scope);
+        this.out.append('}\n');
+    }
+
+    /**
+     * `(<expr>));`, closing a call. TypeScript reports a wrong argument from its start, which would be
+     * the synthesized `__s.` of `__s.count`: the `(` before it reports from the template text instead.
+     */
+    protected _writeValue(expr: SourceText, scope: readonly string[]) {
+        this.out.appendAnchored('(', expr);
+        if (!this._writeExpression(expr, scope)) {
+            this.out.append('__civAny');
+        }
+        this.out.append('));\n');
     }
 
     /** `for (const <pattern> of <iterable>) {`. Returns the names it binds, or nothing if it could not be written. */
@@ -293,15 +387,23 @@ export class TemplateCodeGenerator {
         this.out.append(' = __civAny;\n');
     }
 
-    /** An event handler or element reference: the expression sees `$element`, and `$event` for events. */
-    protected _writeHandler(handler: { expr: SourceText; scope: readonly string[]; tagName: string; eventType?: string; }) {
+    /**
+     * An event handler or element reference: the expression sees `$element`, and `$event` for events.
+     * When its value is a function, the runtime calls it with the event, or for a reference with the
+     * element: `__civHandler($event, (<expr>));` checks that the function takes it.
+     */
+    protected _writeHandler(handler: { expr: SourceText; scope: readonly string[]; elementType: string; eventType?: string; }) {
+        if (!this._checkableBody(handler.expr)) {
+            return;
+        }
         const locals = ['$element'];
-        this.out.append(`{\nconst $element = null! as __CivElement<${JSON.stringify(handler.tagName)}>;\n`);
+        this.out.append(`{\nconst $element = null! as ${handler.elementType};\n`);
         if (handler.eventType) {
             locals.push('$event');
             this.out.append(`const $event = null! as ${handler.eventType};\n`);
         }
-        this._writeStatement(handler.expr, [...handler.scope, ...locals]);
+        this.out.append(`__civHandler(${handler.eventType ? '$event' : '$element'}, `);
+        this._writeValue(handler.expr, [...handler.scope, ...locals]);
         this.out.append('}\n');
     }
 

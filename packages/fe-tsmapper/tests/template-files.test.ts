@@ -41,7 +41,7 @@ describe('HtmlTemplateFile', () => {
             'if (__s["items"].length) {',
             'for (const [i, item] of __s["items"].entries()) {',
             'const $event = null! as __CivEvent<"click">;',
-            '(__s["pick"](item, $event));',
+            '__civHandler($event, (__s["pick"](item, $event)));',
             '(i);',
             '(item.name);',
             'else if (__s["loading"]) {',
@@ -237,7 +237,12 @@ describe('EtsTemplateFile', () => {
         assert.ok(!text.includes('typeof class'), text);
         assert.equal(text.match(/null! as typeof/g)?.length, 4, text);
         // The tag comes before the element's own expressions.
-        assert.ok(text.indexOf('(null! as typeof TaskItem);') < text.indexOf('(__s.t);'), text);
+        assert.ok(text.indexOf('(null! as typeof TaskItem);') < text.indexOf('(__s.t)'), text);
+        // `.task` is checked against the component's property, its name mapped to the written one.
+        const propCheck = '__civSet<(typeof TaskItem.prototype)["task"]>((__s.t));';
+        assert.ok(text.includes(propCheck), text);
+        const nameAt = text.indexOf(propCheck) + '__civSet<(typeof TaskItem.prototype)["'.length;
+        assert.ok(result.mappings!.some(([vStart, , start]) => vStart === nameAt && start === offsetOf(content, 'task="t"')), text);
     });
 
     it('reads components from a static components initializer, and for a type argument naming a class of the file', () => {

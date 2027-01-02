@@ -160,6 +160,13 @@ export function parseEventHandler(input: string): [string, EventHandlerTrait[]] 
     return [eventName, traits as EventHandlerTrait[]];
 }
 
+/** Element properties set to `''` when a binding gives them `null` or `undefined`. */
+export const stringProps: ReadonlySet<string> = new Set([
+    'textContent', 'innerHTML', 'innerText', 'value', 'placeholder', 'title', 'aria-label',
+    'spellcheck', 'autocapitalize', 'autocomplete', 'autocorrect',
+    'lang', 'dir', 'id', 'style',
+]);
+
 export const eventArgName = '$event';
 export const elementArgName = '$element';
 
