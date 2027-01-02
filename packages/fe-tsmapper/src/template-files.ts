@@ -92,6 +92,9 @@ interface CheckedTemplate {
 /** Inside a class's static block, the class itself: `this` there is its constructor. */
 const CLASS_REF = '__civClass';
 
+/** The static member an `@Emits` argument becomes, by its place among the class's: `__civEmits0`, …; templates look these up. */
+const EMITS_MEMBER = '__civEmits';
+
 /**
  * An `.ets` file: TypeScript whose tagged templates (`html`, `xhtml`, `svg`) are type-checked.
  * The file maps to itself, template literals included and left as they are; only their text is
@@ -111,6 +114,13 @@ const CLASS_REF = '__civClass';
  *
  * Templates with neither are not checked. Tags of child components resolve through the host's
  * `@ResolveComponents`, and through the second type argument (html<A, { TaskItem: typeof TaskItem }>`...`).
+ *
+ * The events a named class declares with `@Emits({ … })` become the type of a static member, which
+ * templates elsewhere see on the class, as they see `static events`. The argument moves into it,
+ * and the decorator is checked with its type:
+ *
+ *     @Emits({ picked: CustomEvent<Task> }) class A { … }
+ *       ->  @Emits(null! as typeof A.__civEmits0) class A { … static readonly __civEmits0 = { picked: CustomEvent<Task> }; }
  */
 export class EtsTemplateFile {
     readonly source: EtsSourceFile;
@@ -136,10 +146,20 @@ export class EtsTemplateFile {
                 atEnd.push(x);
             }
         }
-        // In file order: each literal as written, and each class's checks before its closing brace.
-        const stops: { at: number; literal?: EtsTemplate; checks?: CheckedTemplate[]; }[] = [
+        const emitting = new Map<EtsClass, SourceRange[]>();
+        for (const cls of this.source.classes) {
+            // Not one holding a checked template: the template maps in place.
+            const moved = cls.emits.filter((arg) => !checked.some((x) => x.template.literal.start < arg.end && arg.start < x.template.literal.end));
+            if (cls.name && !cls.ambient && cls.bodyEnd !== undefined && moved.length) {
+                emitting.set(cls, moved);
+            }
+        }
+        const bodies = new Set([...byClass.keys(), ...emitting.keys()]);
+        // In file order: each literal as written, each moved `@Emits` argument, and each class's members before its closing brace.
+        const stops: { at: number; literal?: EtsTemplate; emits?: { cls: EtsClass; arg: SourceRange; idx: number; }; body?: EtsClass; }[] = [
             ...checked.map((x) => ({ at: x.template.literal.start, literal: x.template })),
-            ...[...byClass].map(([cls, list]) => ({ at: cls.bodyEnd!, checks: list })),
+            ...[...emitting].flatMap(([cls, args]) => args.map((arg, idx) => ({ at: arg.start, emits: { cls, arg, idx } }))),
+            ...[...bodies].map((cls) => ({ at: cls.bodyEnd!, body: cls })),
         ].sort((a, b) => a.at - b.at);
 
         let cursor = 0;
@@ -149,10 +169,21 @@ export class EtsTemplateFile {
             if (stop.literal) {
                 this._writeLiteral(out, stop.literal);
                 cursor = stop.literal.literal.end;
-            } else if (stop.checks) {
-                out.append(`\nstatic { const ${CLASS_REF} = this;\n`);
-                stop.checks.forEach((x) => this._writeCheck(out, x));
-                out.append('}\n');
+            } else if (stop.emits) {
+                const { cls, arg, idx } = stop.emits;
+                // A type query: the class is not used before its declaration.
+                out.appendAnchored(`null! as typeof ${cls.name}.${EMITS_MEMBER}${idx}`, SourceText.verbatim(this.content, arg.start, arg.end));
+                cursor = arg.end;
+            } else if (stop.body) {
+                emitting.get(stop.body)?.forEach((arg, idx) => {
+                    out.append(`\nstatic readonly ${EMITS_MEMBER}${idx} = `).appendOriginal(this.content, arg.start, arg.end).append(';');
+                });
+                const checks = byClass.get(stop.body);
+                if (checks) {
+                    out.append(`\nstatic { const ${CLASS_REF} = this;\n`);
+                    checks.forEach((x) => this._writeCheck(out, x));
+                    out.append('}\n');
+                }
             }
         }
         out.appendOriginal(this.content, cursor, this.content.length);

@@ -51,9 +51,13 @@ export const SYM_CIV_COMPONENT = Symbol('CivComponent');
 const CIV_ELEMENT_CLS_CACHE = new WeakMap();
 export const CIV_SCOPED_SHEET_CACHE = new Map<string, CSSStyleSheet>();
 
+export type CivEventType = abstract new (...args: any[]) => Event;
+export type CivEvents = Record<string, CivEventType | readonly CivEventType[]>;
+
 export class CivComponent extends EventTarget {
     static mode: string = 'auto'; // auto | dom | shadow
     static components: Record<string, typeof CivComponent> = {};
+    static events: CivEvents = {};
     static customElementRegistry: CustomElementRegistry = customElements;
     static expressionMap: Map<string, ExprFn> = new Map();
     static generatorExpressionMap: Map<string, GenExprFn> = new Map();
@@ -2397,6 +2401,24 @@ export function ResolveComponents(mappings: Record<string, typeof CivComponent>)
             target.components = Object.assign(Object.create(target.components), mappings);
         } else {
             target.components = { ...mappings };
+        }
+    };
+}
+
+export function Emits(events: CivEvents) {
+    return function (target: (abstract new (...args: any[]) => CivComponent) & Pick<typeof CivComponent, 'events'>) {
+        if (typeof target !== 'function') {
+            throw new TypeError("Emits decorator is intended for class constructors, not for class instances.");
+        }
+        if (!isCivComponent(target.prototype)) {
+            throw new TypeError("Emits decorator is intended for sub-class of CivComponent.");
+        }
+        if (!target.hasOwnProperty('events')) {
+            target.events = Object.create(target.events || null);
+        }
+        for (const [name, types] of Object.entries(events)) {
+            const known = target.events[name];
+            target.events[name] = known ? [...[known].flat(), ...[types].flat()] : types;
         }
     };
 }

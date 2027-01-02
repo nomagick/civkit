@@ -69,6 +69,18 @@ const MODEL_VALUE = '$__civ_value';
 const PRELUDE = [
     'type __CivScope<T> = T & Omit<typeof globalThis, keyof T>;',
     'type __CivEvent<K extends string> = K extends keyof HTMLElementEventMap ? HTMLElementEventMap[K] : CustomEvent<any>;',
+    // The events a child component declares: its `static events`, unless that is only the base's, and each `@Emits`
+    // argument, which the mapper keeps as `__civEmits0`, …. Each is a map of event names to event classes.
+    'type __CivOwnEvents<M> = string extends keyof M ? never : M;',
+    'type __CivEventMaps<C> = __CivOwnEvents<C extends { events: infer M } ? M : never> | C[keyof C & `__civEmits${number}`];',
+    'type __CivEventOf<T> = T extends readonly (infer E)[] ? __CivEventOf<E> : T extends abstract new (...args: any) => infer I ? I : never;',
+    'type __CivDeclaredEvent<M, K> = M extends unknown ? K extends keyof M ? __CivEventOf<M[K]> : never : never;',
+    // Any of the classes declared for the name, or the standard event of that name; neither, then `__CivEvent`.
+    'type __CivComponentEvent<C, K extends string> = [__CivDeclaredEvent<__CivEventMaps<C>, K>] extends [never] ? __CivEvent<K>'
+    + ' : __CivDeclaredEvent<__CivEventMaps<C>, K> | (K extends keyof HTMLElementEventMap ? HTMLElementEventMap[K] : never);',
+    // Where an event name on a child component is declared: the standard map, and each of the component's.
+    'type __CivAllOf<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;',
+    'type __CivComponentEventMap<C> = HTMLElementEventMap & __CivAllOf<__CivEventMaps<C>>;',
     'type __CivDocumentEvent<K extends string> = K extends keyof DocumentEventMap ? DocumentEventMap[K] : CustomEvent<any>;',
     'type __CivElement<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K]'
     + ' : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : HTMLElement;',
@@ -220,8 +232,15 @@ export class TemplateCodeGenerator {
                     this._writeModel(expr, scope);
                     break;
                 case 'event':
-                    this._writeBindingName({ type: 'HTMLElementEventMap', attr, name: trait[1], rest: parseMagicEventHandler(attr.name), event: true });
-                    this._writeHandler({ expr, scope, elementType: elementType(elem), eventType: `__CivEvent<${JSON.stringify(trait[1])}>` });
+                    // On a child component, the events it declares too.
+                    this._writeBindingName({
+                        type: classRef ? `__CivComponentEventMap<typeof ${classRef}>` : 'HTMLElementEventMap',
+                        attr, name: trait[1], rest: parseMagicEventHandler(attr.name), event: true,
+                    });
+                    this._writeHandler({
+                        expr, scope, elementType: elementType(elem),
+                        eventType: classRef ? `__CivComponentEvent<typeof ${classRef}, ${JSON.stringify(trait[1])}>` : `__CivEvent<${JSON.stringify(trait[1])}>`,
+                    });
                     break;
                 case 'documentEvent':
                     // The runtime listens on the document, and gives it as `$element`.

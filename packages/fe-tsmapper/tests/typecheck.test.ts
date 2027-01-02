@@ -66,12 +66,15 @@ describe('type-checking templates through tsc --runExternalCode', () => {
             { ...at('errors', bindings, 'onKey" @change'), code: 'TS2769' },
             { ...at('errors', bindings, 'maybe ? onSave'), code: 'TS2769' },
             { ...at('errors', 'src/panel-view.html', 'notOnPanel'), code: 'TS7053' },
+            // An `@Emits` argument that is not a map of event classes, reported where it is written.
+            { ...at('errors', widget, '{ wrongKind'), code: 'TS2345' },
             { ...at('errors', widget, 'missingAfterEntity'), code: 'TS2339' },
             { ...at('errors', widget, 'missingName'), code: 'TS2339' },
             { ...at('errors', widget, 'toUpperCase'), code: 'TS2339' },
             { ...at('errors', widget, 'length', 0), code: 'TS2540' },
             { ...at('errors', widget, 'key'), code: 'TS2339' },
             { ...at('errors', widget, 'nope'), code: 'TS2339' },
+            { ...at('errors', widget, 'notOnNumber'), code: 'TS2339' },
             { ...at('errors', widget, 'detachedMissing'), code: 'TS7053' },
             { ...at('errors', 'src/wrong-export.html', 'NoSuchPanel'), code: 'TS2305' },
         ], output);

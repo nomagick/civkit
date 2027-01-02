@@ -49,6 +49,8 @@ export interface EtsClass {
     name?: string;
     /** The child components it declares itself; inherited ones are not followed. */
     components: EtsComponentEntry[];
+    /** The argument of each of its `@Emits({ … })` decorators: the events it declares. */
+    emits: SourceRange[];
     /** Declared with `declare`, or inside an ambient context: nothing there runs. */
     ambient: boolean;
     /** Offset of the `}` closing the class body; absent while it is missing, as during an edit. */
@@ -164,6 +166,7 @@ export class EtsSourceFile {
         return {
             name: node.name?.text,
             components: this._readComponents(node),
+            emits: this._readEmits(node),
             ambient: declared || (node.flags & NodeFlags.Ambient) !== 0,
             bodyEnd: this.text[closingBrace] === '}' ? closingBrace : undefined,
             references: this._readReferences(node),
@@ -196,6 +199,24 @@ export class EtsSourceFile {
         }
 
         return names;
+    }
+
+    /** The arguments of `@Emits(…)` decorators. */
+    protected _readEmits(node: ClassLikeDeclaration): SourceRange[] {
+        const ranges: SourceRange[] = [];
+        for (const modifier of node.modifiers ?? []) {
+            if (!isDecorator(modifier) || !isCallExpression(modifier.expression)) {
+                continue;
+            }
+            const call = modifier.expression;
+            const callee = isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
+            const arg = call.arguments[0];
+            if (isIdentifier(callee) && callee.text === 'Emits' && arg) {
+                ranges.push({ start: arg.getStart(), end: arg.end });
+            }
+        }
+
+        return ranges;
     }
 
     /** Entries of `@ResolveComponents({ … })` decorators and of a `static components = { … }` initializer. */

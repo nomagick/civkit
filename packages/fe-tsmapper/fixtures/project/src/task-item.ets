@@ -1,4 +1,4 @@
-import { CivComponent, css, html, Reactive, Template } from '@civkit/fe';
+import { CivComponent, css, Emits, html, Reactive, Template } from '@civkit/fe';
 
 export interface Task {
     id: number;
@@ -32,6 +32,8 @@ declare global {
     `,
     css`:host .task-row { display: flex; }`,
 )
+@Emits({ taskPicked: CustomEvent<Task> })
+@Emits({ removed: [CustomEvent<Task>, ErrorEvent] })
 export class TaskItem extends CivComponent {
     @Reactive
     task?: Task;

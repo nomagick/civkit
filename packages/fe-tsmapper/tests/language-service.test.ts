@@ -130,7 +130,7 @@ const where = (uri: string, range: { start: { line: number; character: number; }
 describe('language service features through the mapper', () => {
     linkMapperInto(path.join(fixturesDir, 'project'));
     const client = new LspClient(path.join(fixturesDir, 'project'));
-    const files = ['src/task-list.html', 'src/task-list.ts', 'src/task-item.ets', 'src/task-board.ets'];
+    const files = ['src/task-list.html', 'src/task-list.ts', 'src/task-item.ets', 'src/task-board.ets', 'src/task-tag.ts'];
 
     before(async () => {
         await client.start(files);
@@ -244,6 +244,27 @@ describe('language service features through the mapper', () => {
             position: client.inside('src/task-item.ets', 'click='),
         });
         assert.match(JSON.stringify(result.contents), /GlobalEventHandlersEventMap\[\\"click\\"\]: PointerEvent/);
+    });
+
+    it('goes from an @event name on a child component to the events it declares, by @Emits or static events', async () => {
+        const definitionAt = async (needle: string) => {
+            const result = await client.request('textDocument/definition', {
+                textDocument: { uri: client.uri('src/task-board.ets') },
+                position: client.inside('src/task-board.ets', needle),
+            });
+
+            return (Array.isArray(result) ? result : [result]).map((l: any) => where(l.uri ?? l.targetUri, l.range ?? l.targetSelectionRange));
+        };
+        const picked = client.position('src/task-item.ets', 'taskPicked:');
+        assert.deepEqual(await definitionAt('task-picked='), [`task-item.ets@${picked.line}:${picked.character}`]);
+        const tagged = client.position('src/task-tag.ts', 'tagged:');
+        assert.deepEqual(await definitionAt('tagged='), [`task-tag.ts@${tagged.line}:${tagged.character}`]);
+
+        const event = await client.request('textDocument/hover', {
+            textDocument: { uri: client.uri('src/task-board.ets') },
+            position: client.inside('src/task-board.ets', '$event)" @click'),
+        });
+        assert.match(JSON.stringify(event.contents), /CustomEvent<Task> \| ErrorEvent/);
     });
 
     it('leaves an event name that no event map declares unlinked', async () => {
