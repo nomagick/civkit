@@ -13,6 +13,7 @@
     "types": "build/index.d.ts",
     "files": [
         "build",
+        "docs/*.md",
         "!build/.tsbuildinfo"
     ],
     "publishConfig": {

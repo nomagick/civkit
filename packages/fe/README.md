@@ -1,87 +1,81 @@
 # Civ-FE (`@civkit/fe`)
 
-## Overview
-Civ-FE is the frontend branch of CivKit, a TypeScript full-stack development framework created by professionals, for professionals, to build long-lasting reusable components and applications.
+This framework uses object-oriented TypeScript to build reusable components and long-lived web applications. HTML templates bind component properties and methods directly to the DOM. The same templates and application logic work with ordinary DOM elements and native custom elements.
 
-It aims to tackle some of the structural deficiencies plaguing the Frontend industry, filling the gap between "frontend" and general software engineering.
+This framework tracks dependencies per binding and uses object identity to reconcile lists. It re-exports `AsyncService`, `Coercible`, and dependency injection utilities from `@civkit/core` so applications can share services and domain models across components.
 
-Web frontend developers had been mostly "new" to reference managing, and always repeatedly generate similar but new objects of specific structure. This is the root cause of frontend performance issue and a twisted mindset.
-Same happens to OOP, a cornerstone of software engineering, causing major deficiency in code structure and maintainability.
+## History and philosophy
 
-Civ-FE is designed to address these issues, and provide a solid foundation for building scalable and maintainable web applications.
+I started this framework out of indignation at how often mainstream frontend development favored smart-ass hype over grounded principles from 2014 to 2024. It's not a secret that mainstream frontend frameworks often made it harder to learn and apply fundamental engineering principles through daily work.
 
-## Design Focus
-- Careful, responsible reference and data management without using external libraries
-- Solid OOP, Class hierarchy, Decorators and Dependency Injection
-- Adherence to web standards
+Frontend development is software engineering for the browser. This framework builds on web standards and the principles of OOP. It automates DOM updates while preserving direct access to elements and native browser APIs.
 
-- Separation of template and logic
-- Surgical DOM-data binding and updating
-- Help with DOM, not hide from DOM
+Frontend is now doomed by AI and this framework won't help. Either way it's a catastrophic destruction of value and people loose their jobs.
+Today I use this framework to hold frontend code written by agents to the same engineering standards as the rest of my codebase.
 
-## Binding Names Are Case-Insensitive in HTML Templates
-`html` templates are parsed as HTML, and HTML lower-cases attribute names. In a binding, `.fooBar="…"` sets `foobar`, `:ariaLabel` sets `arialabel`, and `@myEvent` listens for `myevent`. That is the HTML standard, not a Civ-FE bug.
+## Component model
 
-Write binding names in kebab case instead. Civ-FE turns them into camel case: `.foo-bar` sets `fooBar`, and `@my-event` listens for `myEvent`. For a name kebab case cannot spell, such as `innerHTML`, use an `xhtml` template, which is parsed as XML and keeps the case. So does an `svg` template that starts with `<svg`. An `svg` snippet without `<svg` is parsed as HTML.
+`@Template` associates markup and optional styles with a component. Subclasses can inherit the template and override the members it references. For composition, `@ResolveComponents` maps tags in a parent template to child component types.
 
-`@civkit/fe-tsmapper` reports a binding written with capitals in an HTML template (`civ9002`).
+```ts
+import { CivComponent, html, Reactive, Template } from '@civkit/fe';
 
-## Browser Side of `@civkit/core`
-Civ-FE runs on `@civkit/core` (AsyncService, Coercible, decorators...). Where Node.js and browsers differ, core picks its side by [package conditions](https://nodejs.org/api/packages.html#conditional-exports), through its `#` imports (`#platform`, `#lang`, `#coercible-env`, `#logger-env`) and `@civkit/core/platform`: `browser` first, then `node` (Node's `events`, `process.nextTick`, lodash), and the browser side when neither is set.
+@Template(html`
+    <section>
+        <p>{{ remaining }} remaining</p>
+        <label *for="task of tasks">
+            <input type="checkbox" *model="task.done">
+            {{ task.title }}
+        </label>
+    </section>
+`)
+export class TaskList extends CivComponent {
+    @Reactive
+    tasks: { title: string; done: boolean }[] = [];
 
-- **Rsbuild / Rspack / webpack 5**: nothing to do for a `web` target, which resolves with `browser` and reads `imports`. If you set `resolve.conditionNames` yourself, keep `browser` in and `node` out: `conditionNames: ['browser', 'import', 'require', 'module', 'default']`.
-- **esbuild**: nothing to do with `platform: 'browser'` (the default).
-- **Rollup**: `@rollup/plugin-node-resolve` with `browser: true` (or `exportConditions: ['browser']`), plus `@rollup/plugin-commonjs` (core is CommonJS).
-- **TypeScript**: with `moduleResolution: "bundler"`, nothing to do: types come from the browser side, e.g. `AsyncService` on the browser EventEmitter. `node16` / `nodenext` set `node`, so there add `"customConditions": ["browser"]`. In a monorepo, do not add a project reference to `@civkit/core`: TypeScript would then resolve core's imports with core's own options.
-- **Node.js with jsdom** (tests, SSR-like tooling, calling `@civkit/fe-aot` programmatically): `node --conditions=browser ...` (or `NODE_OPTIONS=--conditions=browser`). The `civ-fe-aot` CLI does this itself, for `@civkit/core` and `#` imports only.
-
-## AOT Compilation (Strict CSP)
-Civ-FE supports strict Content Security Policy (`script-src 'self'`, no `'unsafe-eval'`) with zero source file pollution and full support for dynamic/async templates.
-
-Install `@civkit/fe-aot` and run `civ-fe-aot` against your built component modules (one or more globs) to emit standalone expression registry files, then link them before your app entry point (via `<script type="module">` tags or your bundler/linker) so `CivComponent` achieves a 100% expression cache hit at runtime:
-
-```bash
-npm install -D @civkit/fe-aot
-npx civ-fe-aot 'dist/components/**/*.js' -o dist/expressions.js
+    get remaining() {
+        return this.tasks.filter(task => !task.done).length;
+    }
+}
 ```
 
-```html
-<script type="module" src="./dist/expressions.js"></script>
-<script type="module" src="./dist/main.js"></script>
+| Rendering mode | Declaration and mounting                                                                                                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DOM            | Extend `CivComponent`. Call `new TaskList().replaceElement(host)` to replace the placeholder with the template’s `<section>`.                                          |
+| Shadow DOM     | Extend `CivComponent.customElement()` and register the class with `@CustomElement('task-list')`. The browser mounts `<task-list>` with an open shadow root by default. |
+
+Both modes can coexist. A registered custom element can also render into its light DOM with `static override mode = 'dom'`.
+
+## Reactivity and DOM updates
+
+- **Property tracking.** The `remaining` binding depends on the properties read by its getter. Changing `task.done` through `*model` updates the count without an explicit subscription.
+- **Object identity.** Reordering `tasks` in place moves the existing rows with their objects. Replacing the objects with copies creates new rows.
+- **Scheduling.** This framework batches binding evaluation in a microtask and applies DOM changes on the next animation frame. Use `flush()` for synchronous updates.
+
+## Installation
+
+```sh
+npm install @civkit/fe @civkit/core reflect-metadata tsyringe
 ```
 
-See the full runnable example and documentation in [packages/fe-examples/aot-csp/README.md](../fe-examples/aot-csp/README.md).
+In `tsconfig.json`, set `experimentalDecorators` to `true` and `useDefineForClassFields` to `false`. If you use dependency injection, add `import 'reflect-metadata';` once at the top of the application entry file.
 
-## Type-Checked Templates (TypeScript 7.1+)
-Templates are plain strings at runtime. With `@civkit/fe-tsmapper`, a TypeScript content mapper, TypeScript also checks them against their component class. It reports a misspelled member, a wrong type or an unassignable `*model` target on the template text, and hover, go-to-definition and rename reach into templates.
+## Developer tools
 
-It checks `.html` / `.tpl` template files (typed by the sibling `.ts` file, or a `<!-- civ:component Name -->` comment) and `html` templates in `.ets` files (typed by their class, or `html<Component>`...``). See [packages/fe-tsmapper/README.md](../fe-tsmapper/README.md).
+**For the best development experience, use [`.ets` files](../fe-examples/basics/checked-counter/app.ets) for components with inline templates.** An `.ets` file is TypeScript with template checking in the scope of the component class. The mapper recognizes private members and lets you navigate from a child component tag to its class definition.
 
-## FAQ
-### Why another framework?
-React: mixing template and logic, readability nightmare, superficial "functional programming", Edo-Tensei of PHP  
-Vue: erosion of engineering principles, mindless copycat, normalization of bad practices, marketing over substance  
-Angular: over engineering, arbitrary use of rxjs, KPI centric, corporate bloat
+- **[TypeScript 7.1+](../fe-tsmapper/README.md#setup)** — `@civkit/fe-tsmapper` checks bindings and typed events across component boundaries. Diagnostics point directly to template expressions in `.ets`, `.html`, and `.tpl` files.
+- **[VS Code](../fe-tsmapper/README.md#vs-code)** — The mapper ships with a syntax highlighting extension. Together with the TypeScript 7 extension, it supports hover, go to definition, and renaming component members from templates. Install it with `npx civ-fe-vscode install`.
+- **[Rsbuild](../fe-rsbuild/README.md#setup)** — `@civkit/fe-rsbuild` runs `tsc`, emits JavaScript for `.ets` files, and supports hot module replacement. Compatible updates preserve `@Reactive` fields. CSS-only edits apply in place.
+- **[Ahead-of-time compilation](docs/builds.md#ahead-of-time-compilation-for-strict-csp)** — `@civkit/fe-aot` precompiles template expressions for strict Content Security Policies that disallow `'unsafe-eval'`.
 
-Thing in common: repelling of DOM, undermining long term career development of frontend developers.
+## Documentation
 
-### What about Functional Programming?
-In frontend the term "functional programming" means totally different than in general software engineering. It is mostly a marketing term to justify their smart-ass APIs. It's just chained collection processing and value type to reference type wrapping. That is not functional programming.
-
-### I was expecting "Immutability"
-Immutability is not a magical word that makes everything better. It was needed because frameworks needs to simplify things, perhaps due to bad design in the first place.
-Civ-FE aligns with the browser DOM, and not pretends to be "theoretical" to look superior.
-
-### Too traditional
-There's no such thing as "traditional" vs "modern". It's just solid engineering principles vs otherwise.
-Web developing should be part of software engineering. Every other branch in software engineering has something of its own, and "traditional" tricks applies to all of them. "Frontend" is nothing special.
-"Frontend" is not a somehow weakened version of software engineering and not comparable to the real thing.
-
-### What happens to state management
-Sadly "State management" is also something specific in frontend. Property management is essential in software engineering.
-Looking at other branches of software engineering, nobody else has "state management". Developers are expected to simply manage props and variables in classes or memory references, using programming language features, just like in any other programming branches.
-
-### My productivity is lower by applying any "principles"
-Real productivity comes from the long lasting and reusing of code and components. Not the speed of creating fresh demos.
-There's zero sense of productivity, when code is not maintainable and needs to be rewritten again and again just because there's a change in requirements or personnel.
+| Guide                                         | Topics                                                       |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| [Components](docs/components.md)              | DOM and Shadow DOM, mounting, inheritance, composition       |
+| [Reactivity](docs/reactivity.md)              | Reference identity, conditional rendering, update scheduling |
+| [Templates](docs/templates.md)                | Bindings, typed events, TypeScript checks, editor support    |
+| [Builds and tests](docs/builds.md)            | Bundlers, jsdom, ahead-of-time compilation for strict CSP    |
+| [Runnable examples](../fe-examples/README.md) | Forms, lists, shared storage, routing                        |
 
